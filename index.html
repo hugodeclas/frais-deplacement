@@ -468,7 +468,7 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
 // ─── DATA ───
 const FORFAIT = 21.40;
 const TYPES = {
-  "Repas":              { icon: "🍽️", color: "#E8913A" },
+  "Repas / Boissons":   { icon: "🍽️", color: "#E8913A" },
   "Train / Avion":      { icon: "🚄", color: "#5B8DEF" },
   "Taxi / VTC":         { icon: "🚕", color: "#F2C744" },
   "Métro / Bus":        { icon: "🚇", color: "#8B7EC8" },
@@ -510,7 +510,7 @@ function cleanBaseId(v) {
   if (m) v = "app" + m[0].slice(3);
   return v;
 }
-let selectedType = "Repas";
+let selectedType = "Repas / Boissons";
 let syncLog = [];
 let airtableConnected = false;
 let selectedMoment = ""; // Midi, Soir, Journée, or empty
@@ -1426,7 +1426,7 @@ function renderStats() {
   }
 
   // Repas : dépenses "Repas" + recettes "Forfait repas" (et anciennes lignes mixtes)
-  const repas = filtered.filter(f => f.type === "Repas" || f.type === "Forfait repas");
+  const repas = filtered.filter(f => f.type === "Repas / Boissons" || f.type === "Forfait repas");
 
   // Count meals: only when a forfait is declared (Moment or Recettes present)
   // Journée = 2 repas, Midi/Soir = 1 repas
@@ -1653,7 +1653,8 @@ async function loadFromAirtable() {
       const baseType = categorie || libelle || "Divers";
       const noDep = !parseFloat(depenses || 0), hasRec = parseFloat(recettes || 0) > 0;
       let legacyType = baseType;
-      if (baseType === "Repas" && noDep && hasRec) legacyType = "Forfait repas";
+      if (/^repas/i.test(baseType) && noDep && hasRec) legacyType = "Forfait repas";
+      else if (/^repas/i.test(baseType)) legacyType = "Repas / Boissons";   // ancien nom de la catégorie
       else if (noDep && hasRec && /kilom/i.test(String(notes))) legacyType = "Frais kilométriques";
       const justif = f["Justificatif"] || f["fldZFvEtyf8Cz7cP4"] || [];
       const km = f["Kilomètres"] || f["fldSPg2FFzrp4x2Kh"] || 0;
@@ -1664,7 +1665,7 @@ async function loadFromAirtable() {
         date: date,
         client: client,
         type: legacyType,
-        libelle: legacyType !== (categorie || libelle) ? "" : libelle,
+        libelle: (!libelle || libelle === categorie || libelle === legacyType || /^repas$/i.test(libelle) || isRecetteType(legacyType)) ? "" : libelle,
         montant: parseFloat(depenses || 0),
         recettes: parseFloat(recettes || 0),
         moment: typeof moment === 'string' ? moment.trim() : "",
