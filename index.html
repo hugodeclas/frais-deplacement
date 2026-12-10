@@ -115,11 +115,16 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
 /* Bar chart */
 .chart-box { background: var(--card); border-radius: 16px; padding: 24px; border: 1px solid var(--border); margin-top: 14px; }
 .chart-title { font-size: 13px; font-weight: 700; color: var(--text-muted); margin-bottom: 16px; text-transform: uppercase; letter-spacing: .8px; }
-.bar-chart { display: flex; align-items: flex-end; gap: 6px; height: 120px; }
-.bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.bar-val { font-size: 10px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.bar-chart { display: flex; align-items: flex-end; gap: 6px; height: 160px; }
+.bar-col { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; }
+.bar-track { flex: 1; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; }
+.bar-val { font-size: 10px; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .bar-fill { width: 100%; max-width: 40px; border-radius: 6px 6px 2px 2px; transition: height .4s ease; min-height: 2px; }
 .bar-label { font-size: 9px; color: var(--text-muted); text-align: center; line-height: 1.15; }
+
+.top-name { width: 120px; flex-shrink: 0; font-size: 12px; font-weight: 600; color: var(--text); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top-val { width: 100px; flex-shrink: 0; font-size: 11px; font-family: 'JetBrains Mono', monospace; text-align: right; font-weight: 700; }
+.top-nb { width: 35px; flex-shrink: 0; font-size: 10px; color: var(--text-muted); }
 
 /* Modal */
 .modal-overlay { position: fixed; inset: 0; z-index: 100; background: rgba(0,0,0,.55); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; }
@@ -191,6 +196,12 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
   .modal { padding: 24px 20px; }
   .grid-2, .grid-montant { grid-template-columns: 1fr; }
   .stat-cards { flex-direction: column; }
+  .stat-card { flex: 0 0 auto; padding: 18px 20px; }
+  .top-name { width: 88px; font-size: 11px; }
+  .top-val { width: 76px; font-size: 10px; }
+  .top-nb { width: 22px; }
+  .chart-box { padding: 18px 14px; }
+  .bar-label { font-size: 8px; }
   .header { padding: 14px 16px; }
   main { padding: 20px 16px 40px; }
   .tabs { padding: 10px 16px 0; overflow-x: auto; }
@@ -1430,9 +1441,23 @@ function renderStats() {
   const topRec = Object.entries(clientData).filter(([_,d]) => d.rec > 0).sort((a,b) => b[1].rec - a[1].rec).slice(0,10);
   const topMarge = Object.entries(clientData).filter(([_,d]) => d.marge !== 0).sort((a,b) => b[1].marge - a[1].marge).slice(0,10);
 
-  const clientColors = ["#E8913A", "#5B8DEF", "#8B7EC8", "#6BA89C", "#E06060", "#F2C744", "#C27B5A", "#4A90D9", "#9B9B9B", "#D47B20"];
+  // Dégradés : la barre la plus forte est la plus foncée, les suivantes s'éclaircissent
+  const PALETTES = {
+    rouge: ["#B71C1C", "#FF8A80"],
+    bleu:  ["#0D47A1", "#82B1FF"],
+    vert:  ["#1B5E20", "#69F0AE"],
+  };
+  function gradientColor(name, t) { // t = 0 (plus fort) → 1 (plus faible)
+    const [a, b] = PALETTES[name].map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
+    const c = a.map((v, i) => Math.round(v + (b[i] - v) * Math.min(1, Math.max(0, t))));
+    return `rgb(${c.join(",")})`;
+  }
+  function barStyle(name, t) {
+    const c = gradientColor(name, t);
+    return `background:linear-gradient(90deg, ${c}, ${gradientColor(name, Math.min(1, t + 0.25))})`;
+  }
 
-  function renderTop10(list, valueKey, title, colorPositive, colorNegative) {
+  function renderTop10(list, valueKey, title, palPositive, palNegative) {
     if (list.length === 0) return "";
     const maxVal = Math.max(...list.map(([_,d]) => Math.abs(d[valueKey])), 1);
     return `<div class="chart-box">
@@ -1441,14 +1466,15 @@ function renderStats() {
         const v = d[valueKey];
         const pct = maxVal > 0 ? (Math.abs(v) / maxVal) * 100 : 0;
         const isPos = v >= 0;
-        const color = isPos ? (colorPositive || clientColors[i % clientColors.length]) : (colorNegative || "var(--danger)");
+        const t = maxVal > 0 ? 1 - Math.abs(v) / maxVal : 0;
+        const fill = barStyle(isPos ? palPositive : palNegative, t);
         return `<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
-          <div style="width:120px;flex-shrink:0;font-size:12px;font-weight:600;color:var(--text);text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${c}">${c}</div>
+          <div class="top-name" title="${esc(c)}">${esc(c)}</div>
           <div style="flex:1;height:20px;background:var(--border);border-radius:6px;overflow:hidden">
-            <div style="height:100%;width:${pct}%;background:${color};border-radius:6px;transition:width .4s"></div>
+            <div style="height:100%;width:${pct}%;${fill};border-radius:6px;transition:width .4s"></div>
           </div>
-          <div style="width:100px;flex-shrink:0;font-size:11px;font-family:'JetBrains Mono',monospace;color:${isPos ? 'var(--success)' : 'var(--danger)'};text-align:right;font-weight:600">${isPos ? "+" : ""}${fmtEuro(v)}</div>
-          <div style="width:35px;flex-shrink:0;font-size:10px;color:var(--text-muted)">${d.nb}×</div>
+          <div class="top-val" style="color:${gradientColor(isPos ? palPositive : palNegative, 0.45)};">${valueKey === "marge" && isPos ? "+" : ""}${fmtEuro(v)}</div>
+          <div class="top-nb">${d.nb}×</div>
         </div>`;
       }).join("")}
     </div>`;
@@ -1493,16 +1519,15 @@ function renderStats() {
           const v = parType[t] || 0;
           const h = maxType > 0 ? (v / maxType) * 100 : 0;
           return `<div class="bar-col">
-            <span class="bar-val">${v > 0 ? fmtEuro(v) : ""}</span>
-            <div class="bar-fill" style="height:${Math.max(h, 2)}%;background:${color}"></div>
+            <div class="bar-track"><span class="bar-val">${v > 0 ? fmtEuro(Math.round(v)).replace(/,00/, "") : ""}</span><div class="bar-fill" style="height:${Math.max(h, 2)}%;background:linear-gradient(180deg, ${gradientColor("rouge", 1 - v / maxType)}, ${gradientColor("rouge", Math.min(1, 1.25 - v / maxType))})"></div></div>
             <span class="bar-label">${t.split(" ")[0]}</span>
           </div>`;
         }).join("")}
       </div>
     </div>
-    ${renderTop10(topMarge, "marge", "🏆 Top 10 clients — Marge (recettes − dépenses)", "#2ECC71", "#E06060")}
-    ${renderTop10(topRec, "rec", "💰 Top 10 clients — Recettes", "#2ECC71", null)}
-    ${renderTop10(topDep, "dep", "📊 Top 10 clients — Dépenses", null, null)}
+    ${renderTop10(topMarge, "marge", "🏆 Top 10 clients — Marge (recettes − dépenses)", "vert", "rouge")}
+    ${renderTop10(topRec, "rec", "💰 Top 10 clients — Recettes", "bleu", "bleu")}
+    ${renderTop10(topDep, "dep", "📊 Top 10 clients — Dépenses", "rouge", "rouge")}
   `;
 }
 
