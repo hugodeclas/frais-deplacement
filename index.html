@@ -156,6 +156,12 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
 .forfait-clear { padding: 6px 10px; font-size: 14px; color: var(--text-muted); }
 .forfait-clear:hover { color: var(--danger); border-color: var(--danger); }
 
+/* Dépense / Recette toggle */
+.kind-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.kind-btn { padding: 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--card); color: var(--text-muted); font-size: 15px; font-weight: 700; }
+.kind-dep.active { border: 2px solid var(--danger); color: var(--danger); background: rgba(224,96,96,.08); }
+.kind-rec.active { border: 2px solid var(--success); color: var(--success); background: rgba(46,204,113,.08); }
+
 /* Edit mode */
 .edit-banner { display: none; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; margin-bottom: 18px; border-radius: 12px; background: rgba(91,141,239,.12); border: 1px solid var(--accent2); color: var(--accent2); font-size: 13px; font-weight: 700; }
 .edit-banner button { padding: 6px 14px; border-radius: 8px; border: 1px solid var(--accent2); background: transparent; color: var(--accent2); font-weight: 600; font-size: 12px; }
@@ -241,28 +247,59 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
   </div>
 
   <div style="margin-top:20px">
-    <label class="label">Type de frais</label>
-    <div class="type-grid" id="type-grid"></div>
+    <div class="kind-toggle">
+      <button type="button" id="kind-depense" class="kind-btn kind-dep active" onclick="setKind('depense')">➖ Dépense</button>
+      <button type="button" id="kind-recette" class="kind-btn kind-rec" onclick="setKind('recette')">➕ Recette</button>
+    </div>
   </div>
 
-  <div class="grid-montant" style="margin-top:20px">
-    <div>
-      <label class="label">Dépenses (€)</label>
-      <input type="number" step="0.01" min="0" id="f-montant" class="input input-mono" placeholder="0,00">
-      <div id="marge-info" class="marge-info" style="display:none"></div>
+  <!-- Dépense -->
+  <div id="block-depense">
+    <div style="margin-top:20px">
+      <label class="label">Type de dépense</label>
+      <div class="type-grid" id="type-grid"></div>
     </div>
-    <div>
-      <label class="label">Recettes / Forfait (€)</label>
-      <input type="number" step="0.01" min="0" id="f-recettes" class="input input-mono" placeholder="0,00" style="border-color:#2ECC7140">
-      <div id="forfait-btns" style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
+    <div style="margin-top:20px">
+      <label class="label">Montant dépensé (€)</label>
+      <input type="number" step="0.01" min="0" inputmode="decimal" id="f-montant" class="input input-mono" placeholder="0,00">
+      <div id="legacy-info" class="photo-info" style="display:none;margin-top:6px"></div>
+    </div>
+  </div>
+
+  <!-- Recette -->
+  <div id="block-recette" style="display:none">
+    <div style="margin-top:20px">
+      <label class="label">Type de recette</label>
+      <div class="type-grid" id="rec-type-grid"></div>
+    </div>
+
+    <div id="block-forfait" style="margin-top:20px">
+      <label class="label">Forfait repas</label>
+      <div id="forfait-btns" style="display:flex;gap:6px;flex-wrap:wrap">
         <button type="button" class="forfait-btn" onclick="setForfait('Midi',21.40)">🌞 Midi 21,40€</button>
         <button type="button" class="forfait-btn" onclick="setForfait('Soir',21.40)">🌙 Soir 21,40€</button>
         <button type="button" class="forfait-btn" onclick="setForfait('Journée',42.80)">📅 Journée 42,80€</button>
-        <button type="button" class="forfait-btn forfait-clear" onclick="setForfait('',0)" title="Effacer">✕</button>
       </div>
       <div id="moment-info" style="font-size:11px;color:var(--accent);margin-top:4px;display:none"></div>
     </div>
+
+    <div id="block-km" class="grid-2" style="margin-top:20px;display:none">
+      <div>
+        <label class="label">Kilomètres</label>
+        <input type="number" step="1" min="0" inputmode="numeric" id="f-km" class="input input-mono" placeholder="0" oninput="updateKmAmount()">
+      </div>
+      <div>
+        <label class="label">Taux (€ / km)</label>
+        <input type="number" step="0.001" min="0" inputmode="decimal" id="f-km-rate" class="input input-mono" placeholder="0,000" oninput="updateKmAmount(true)">
+      </div>
+    </div>
+
+    <div style="margin-top:20px">
+      <label class="label">Montant perçu (€)</label>
+      <input type="number" step="0.01" min="0" inputmode="decimal" id="f-recettes" class="input input-mono" placeholder="0,00" style="border-color:#2ECC7140">
+    </div>
   </div>
+  <div id="marge-info" class="marge-info" style="display:none"></div>
 
   <div style="margin-top:16px">
     <label class="label">Description</label>
@@ -415,7 +452,13 @@ const TYPES = {
   "Essence / Recharges":{ icon: "🔌", color: "#E06060" },
   "Hébergement":        { icon: "🏨", color: "#4A90D9" },
   "Divers":             { icon: "📎", color: "#9B9B9B" },
+  // Recettes
+  "Forfait repas":        { icon: "🍽️", color: "#2ECC71" },
+  "Frais kilométriques":  { icon: "🚗", color: "#1ABC9C" },
 };
+const RECETTE_TYPES = ["Forfait repas", "Frais kilométriques"];
+const DEPENSE_TYPES = Object.keys(TYPES).filter(t => !RECETTE_TYPES.includes(t));
+const isRecetteType = t => RECETTE_TYPES.includes(t);
 const DEFAULT_CLIENTS = ["INJA Paris", "INJS Paris", "INJS Metz", "Mairie de Roanne", "CD du Rhône"];
 
 let clients = JSON.parse(localStorage.getItem("_fc") || "null") || [...DEFAULT_CLIENTS];
@@ -425,6 +468,9 @@ let selectedType = "Repas";
 let syncLog = [];
 let airtableConnected = false;
 let selectedMoment = ""; // Midi, Soir, Journée, or empty
+let entryKind = "depense";          // "depense" | "recette"
+let selectedRecType = "Forfait repas";
+let legacyRecette = null;           // old rows holding both a meal expense and its forfait
 
 function save() {
   localStorage.setItem("_fc", JSON.stringify(clients));
@@ -683,8 +729,10 @@ function addClientFromModal() {
 function buildTypeGrid() {
   const grid = document.getElementById("type-grid");
   grid.innerHTML = "";
-  Object.entries(TYPES).forEach(([type, { icon, color }]) => {
+  DEPENSE_TYPES.forEach(type => {
+    const { icon, color } = TYPES[type];
     const btn = document.createElement("button");
+    btn.type = "button";
     btn.className = "type-btn" + (selectedType === type ? " selected" : "");
     btn.style.borderColor = selectedType === type ? color : "";
     btn.style.background = selectedType === type ? color + "15" : "";
@@ -696,30 +744,72 @@ function buildTypeGrid() {
 
 // ─── FORFAIT ───
 function setForfait(moment, amount) {
-  selectedMoment = moment;
+  highlightMoment(moment);
   document.getElementById("f-recettes").value = amount > 0 ? amount : "";
-  // Update button styles
-  document.querySelectorAll(".forfait-btn:not(.forfait-clear)").forEach(btn => btn.classList.remove("active"));
-  if (moment) {
-    const labels = {"Midi": 0, "Soir": 1, "Journée": 2};
-    const btns = document.querySelectorAll(".forfait-btn:not(.forfait-clear)");
-    if (btns[labels[moment]]) btns[labels[moment]].classList.add("active");
+}
+
+// ─── DÉPENSE / RECETTE ───
+function setKind(kind) {
+  entryKind = kind;
+  document.getElementById("kind-depense").classList.toggle("active", kind === "depense");
+  document.getElementById("kind-recette").classList.toggle("active", kind === "recette");
+  document.getElementById("block-depense").style.display = kind === "depense" ? "block" : "none";
+  document.getElementById("block-recette").style.display = kind === "recette" ? "block" : "none";
+  if (kind === "recette") buildRecTypeGrid();
+  updateSubmitLabel();
+}
+
+function buildRecTypeGrid() {
+  const grid = document.getElementById("rec-type-grid");
+  grid.innerHTML = "";
+  RECETTE_TYPES.forEach(type => {
+    const { icon, color } = TYPES[type];
+    const sel = selectedRecType === type;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "type-btn" + (sel ? " selected" : "");
+    btn.style.borderColor = sel ? color : "";
+    btn.style.background = sel ? color + "15" : "";
+    btn.innerHTML = `<span class="icon">${icon}</span><span class="name" style="color:${sel ? color : 'var(--text-muted)'}">${type}</span>`;
+    btn.onclick = () => setRecType(type);
+    grid.appendChild(btn);
+  });
+}
+
+function setRecType(type) {
+  if (type !== selectedRecType) {
+    document.getElementById("f-recettes").value = "";
+    highlightMoment("");
   }
-  const info = document.getElementById("moment-info");
-  if (moment) {
-    info.style.display = "block";
-    info.textContent = `Moment : ${moment}`;
-  } else {
-    info.style.display = "none";
+  selectedRecType = type;
+  const isKm = type === "Frais kilométriques";
+  document.getElementById("block-forfait").style.display = isKm ? "none" : "block";
+  document.getElementById("block-km").style.display = isKm ? "grid" : "none";
+  if (isKm) {
+    const rate = document.getElementById("f-km-rate");
+    if (!rate.value) rate.value = localStorage.getItem("_kmrate") || "";
   }
-  updateMarge();
+  buildRecTypeGrid();
+}
+
+function updateKmAmount(rateChanged) {
+  const km = parseFloat(document.getElementById("f-km").value);
+  const rate = parseFloat(document.getElementById("f-km-rate").value);
+  if (rateChanged && rate > 0) localStorage.setItem("_kmrate", String(rate));
+  if (km > 0 && rate > 0) document.getElementById("f-recettes").value = (Math.round(km * rate * 100) / 100).toFixed(2);
+}
+
+function updateSubmitLabel() {
+  const btn = document.getElementById("submit-btn");
+  const what = entryKind === "recette" ? "la recette" : "la dépense";
+  btn.textContent = (editingId ? "Mettre à jour " : "Enregistrer ") + what;
 }
 
 // ─── MARGE ───
 function updateMarge() {
   const info = document.getElementById("marge-info");
   const depense = parseFloat(document.getElementById("f-montant").value);
-  const recette = parseFloat(document.getElementById("f-recettes").value);
+  const recette = entryKind === "depense" ? (legacyRecette ? legacyRecette.recettes : NaN) : NaN;
   if (isNaN(recette) || recette <= 0 || isNaN(depense)) {
     info.style.display = "none"; return;
   }
@@ -756,9 +846,11 @@ function buildAirtableFields(entry, forUpdate) {
   if (forUpdate) {
     fields["Recettes"] = entry.recettes > 0 ? entry.recettes : null;
     fields["Moment"] = entry.moment || "";
+    fields["Kilomètres"] = entry.km > 0 ? entry.km : null;
   } else {
     if (entry.recettes > 0) fields["Recettes"] = entry.recettes;
     if (entry.moment) fields["Moment"] = entry.moment;
+    if (entry.km > 0) fields["Kilomètres"] = entry.km;
   }
   return fields;
 }
@@ -884,21 +976,32 @@ async function uploadPhoto(entry, photo) {
 let editingId = null;
 
 function readForm() {
-  return {
+  const base = {
     date: document.getElementById("f-date").value,
     client: document.getElementById("f-client").value,
-    montant: parseFloat(document.getElementById("f-montant").value) || 0,
-    recettes: parseFloat(document.getElementById("f-recettes").value) || 0,
     description: document.getElementById("f-desc").value.trim(),
-    type: selectedType,
-    moment: selectedMoment,
   };
+  if (entryKind === "recette") {
+    const isKm = selectedRecType === "Frais kilométriques";
+    return { ...base, type: selectedRecType, montant: 0,
+      recettes: parseFloat(document.getElementById("f-recettes").value) || 0,
+      moment: isKm ? "" : selectedMoment,
+      km: isKm ? (parseFloat(document.getElementById("f-km").value) || 0) : 0 };
+  }
+  // Dépense — an old combined row keeps its forfait untouched
+  return { ...base, type: selectedType,
+    montant: parseFloat(document.getElementById("f-montant").value) || 0,
+    recettes: legacyRecette ? legacyRecette.recettes : 0,
+    moment: legacyRecette ? legacyRecette.moment : "",
+    km: 0 };
 }
 
 async function submitFrais() {
   const form = readForm();
-  if (!form.client || !form.date || (form.montant <= 0 && form.recettes <= 0)) {
-    showToast("Veuillez remplir la date, le client et au moins un montant", true);
+  if (!form.client || !form.date) { showToast("Veuillez remplir la date et le client", true); return; }
+  if (entryKind === "depense" && form.montant <= 0) { showToast("Indique le montant dépensé", true); return; }
+  if (entryKind === "recette" && form.recettes <= 0) {
+    showToast(selectedRecType === "Forfait repas" ? "Choisis Midi, Soir ou Journée" : "Indique les km et le taux, ou le montant", true);
     return;
   }
   const btn = document.getElementById("submit-btn");
@@ -926,7 +1029,7 @@ async function createFrais(form) {
     save();
     let photoMsg = "";
     if (photo) photoMsg = (await uploadPhoto(entry, photo)) ? " + photo" : " (photo non envoyée)";
-    showToast("✅ Frais enregistré + synchronisé Airtable" + photoMsg, photoMsg.includes("non"));
+    showToast((entryKind === "recette" ? "✅ Recette" : "✅ Dépense") + " enregistrée + synchronisée Airtable" + photoMsg, photoMsg.includes("non"));
   } else if (airtableReady()) {
     showToast("Frais enregistré localement (erreur Airtable)" + (photo ? ", photo non envoyée" : ""), true);
   } else {
@@ -996,17 +1099,34 @@ function startEdit(id) {
   if (entry.client && !clients.includes(entry.client)) { clients.push(entry.client); clients.sort(); save(); }
   populateClientSelect("f-client");
   document.getElementById("f-client").value = entry.client;
-  selectedType = TYPES[entry.type] ? entry.type : "Divers";
-  buildTypeGrid();
-  document.getElementById("f-montant").value = entry.montant > 0 ? entry.montant : "";
-  document.getElementById("f-recettes").value = entry.recettes > 0 ? entry.recettes : "";
   document.getElementById("f-desc").value = entry.description || "";
-  highlightMoment(entry.moment);
+  legacyRecette = null;
+  document.getElementById("legacy-info").style.display = "none";
+
+  if (isRecetteType(entry.type)) {
+    setKind("recette");
+    setRecType(entry.type);
+    document.getElementById("f-recettes").value = entry.recettes > 0 ? entry.recettes : "";
+    document.getElementById("f-km").value = entry.km > 0 ? entry.km : "";
+    highlightMoment(entry.type === "Forfait repas" ? entry.moment : "");
+  } else {
+    setKind("depense");
+    selectedType = TYPES[entry.type] && !isRecetteType(entry.type) ? entry.type : "Divers";
+    buildTypeGrid();
+    document.getElementById("f-montant").value = entry.montant > 0 ? entry.montant : "";
+    if (entry.recettes > 0) {
+      // Ancienne ligne qui mélange le repas et son forfait : on garde le forfait tel quel
+      legacyRecette = { recettes: entry.recettes, moment: entry.moment || "" };
+      const li = document.getElementById("legacy-info");
+      li.textContent = `Ancienne saisie : le forfait de ${fmtEuro(entry.recettes)}${entry.moment ? " (" + entry.moment + ")" : ""} reste attaché à cette ligne.`;
+      li.style.display = "block";
+    }
+  }
   updateMarge();
   clearPhoto();
 
   document.getElementById("edit-banner").style.display = "flex";
-  document.getElementById("submit-btn").textContent = "Mettre à jour le frais";
+  updateSubmitLabel();
   switchTab("saisie", document.querySelectorAll(".tab-btn")[0]);
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
@@ -1014,13 +1134,16 @@ function startEdit(id) {
 function cancelEdit() {
   editingId = null;
   document.getElementById("edit-banner").style.display = "none";
-  document.getElementById("submit-btn").textContent = "Enregistrer le frais";
   resetForm();
+  updateSubmitLabel();
 }
 
 function resetForm() {
   document.getElementById("f-montant").value = "";
   document.getElementById("f-recettes").value = "";
+  document.getElementById("f-km").value = "";
+  legacyRecette = null;
+  document.getElementById("legacy-info").style.display = "none";
   document.getElementById("f-desc").value = "";
   document.getElementById("marge-info").style.display = "none";
   highlightMoment("");
@@ -1090,6 +1213,7 @@ function renderHistorique() {
         <div class="hi-meta">
           <span>${fmtDate(f.date)}</span><span>·</span><span>${esc(f.client)}</span>
           <span>·</span><span style="color:${t.color};font-weight:600;font-size:11px">${esc(f.type)}</span>
+          ${f.km > 0 ? `<span>·</span><span>${f.km} km</span>` : ""}
           ${f.description ? `<span>·</span><span style="font-style:italic">${esc(f.description)}</span>` : ""}
           ${photoLinks ? `<span>·</span>${photoLinks}` : ""}
         </div>
@@ -1251,7 +1375,8 @@ function renderStats() {
     periodInfo = ` · ${fmtDate(dateFrom)} → ${fmtDate(dateTo)}`;
   }
 
-  const repas = filtered.filter(f => f.type === "Repas");
+  // Repas : dépenses "Repas" + recettes "Forfait repas" (et anciennes lignes mixtes)
+  const repas = filtered.filter(f => f.type === "Repas" || f.type === "Forfait repas");
 
   // Count meals: only when a forfait is declared (Moment or Recettes present)
   // Journée = 2 repas, Midi/Soir = 1 repas
@@ -1268,9 +1393,11 @@ function renderStats() {
   }
 
   const nbRepas = repas.reduce((s, f) => s + countMeals(f), 0);
-  const nbLignesRepas = repas.length;
-  const nbSansForfait = repas.filter(f => countMeals(f) === 0).length;
+  const nbRepasPayes = repas.filter(f => (f.montant || 0) > 0).length;
   const totalDepRepas = repas.reduce((s, f) => s + (f.montant || 0), 0);
+  const kmRows = filtered.filter(f => f.type === "Frais kilométriques");
+  const totalKm = kmRows.reduce((s, f) => s + (f.km || 0), 0);
+  const totalRecKm = kmRows.reduce((s, f) => s + (f.recettes || 0), 0);
   const totalRecRepas = repas.reduce((s, f) => s + (f.recettes || 0), 0);
   const margeRepas = totalRecRepas - totalDepRepas;
 
@@ -1281,7 +1408,7 @@ function renderStats() {
   document.getElementById("s-summary").textContent = `${filtered.length} frais${fc !== "Tous" ? " · " + fc : ""}${periodInfo}`;
 
   const parType = {};
-  Object.keys(TYPES).forEach(t => {
+  DEPENSE_TYPES.forEach(t => {
     parType[t] = filtered.filter(f => f.type === t).reduce((s, f) => s + (f.montant || 0), 0);
   });
   const maxType = Math.max(...Object.values(parType), 1);
@@ -1332,7 +1459,7 @@ function renderStats() {
     <div class="stat-cards">
       <div class="stat-card"><div class="blob" style="background:#E8913A"></div>
         <div class="card-label">Repas au forfait</div><div class="card-value">${nbRepas}</div>
-        <div class="card-sub">${nbLignesRepas} ligne${nbLignesRepas > 1 ? "s" : ""} repas${nbSansForfait > 0 ? ` · ${nbSansForfait} sans forfait` : ""}</div></div>
+        <div class="card-sub">${nbRepasPayes} repas payé${nbRepasPayes > 1 ? "s" : ""}</div></div>
       <div class="stat-card"><div class="blob" style="background:#E06060"></div>
         <div class="card-label">Dépenses repas</div><div class="card-value">${fmtEuro(totalDepRepas)}</div></div>
       <div class="stat-card"><div class="blob" style="background:#5B8DEF"></div>
@@ -1342,6 +1469,11 @@ function renderStats() {
         <div class="card-label">Marge repas</div><div class="card-value">${fmtEuro(margeRepas)}</div>
         <div class="card-sub">${margeRepas >= 0 ? "Économie réalisée" : "Dépassement"}</div></div>
     </div>
+    ${kmRows.length ? `<div class="stat-cards" style="margin-top:14px">
+      <div class="stat-card"><div class="blob" style="background:#1ABC9C"></div>
+        <div class="card-label">Frais kilométriques</div><div class="card-value">${fmtEuro(totalRecKm)}</div>
+        <div class="card-sub">${totalKm.toLocaleString("fr-FR")} km · ${kmRows.length} trajet${kmRows.length > 1 ? "s" : ""}</div></div>
+    </div>` : ""}
     <div class="stat-cards" style="margin-top:14px">
       <div class="stat-card"><div class="blob" style="background:var(--danger)"></div>
         <div class="card-label">Total dépenses</div><div class="card-value">${fmtEuro(totalDep)}</div>
@@ -1356,7 +1488,8 @@ function renderStats() {
     <div class="chart-box">
       <div class="chart-title">Dépenses par type</div>
       <div class="bar-chart">
-        ${Object.entries(TYPES).map(([t, { color }]) => {
+        ${DEPENSE_TYPES.map(t => {
+          const { color } = TYPES[t];
           const v = parType[t] || 0;
           const h = maxType > 0 ? (v / maxType) * 100 : 0;
           return `<div class="bar-col">
@@ -1453,18 +1586,22 @@ async function loadFromAirtable() {
       const recettes = f["Recettes"] || f["fldiZlKerKrJw2MyC"];
       const notes = f["Notes"] || f["fldUfJi8CJaILUrUL"] || "";
       const justif = f["Justificatif"] || f["fldZFvEtyf8Cz7cP4"] || [];
+      const km = f["Kilomètres"] || f["fldSPg2FFzrp4x2Kh"] || 0;
 
       return {
         id: r.id,
         airtableId: r.id,
         date: date,
         client: client,
-        type: categorie || libelle || "Divers",
+        // Anciennes lignes "Repas" sans dépense = un forfait perçu
+        type: ((categorie || libelle) === "Repas" && !parseFloat(depenses || 0) && parseFloat(recettes || 0) > 0)
+          ? "Forfait repas" : (categorie || libelle || "Divers"),
         libelle: libelle,
         montant: parseFloat(depenses || 0),
         recettes: parseFloat(recettes || 0),
         moment: typeof moment === 'string' ? moment.trim() : "",
         description: typeof notes === 'string' ? notes.trim() : "",
+        km: parseFloat(km) || 0,
         justificatifs: Array.isArray(justif) ? justif.map(a => ({ url: a.url, name: a.filename })) : [],
       };
     }).filter(f => f.date);
@@ -1580,7 +1717,7 @@ function exportCSV() {
   d.groups.forEach(g => {
     g.rows.forEach(f => out.push(line([
       f.date.split("-").reverse().join("/"), f.client, f.libelle && f.libelle !== f.type ? f.libelle : f.type,
-      f.moment || "", f.description || "", num(f.montant), num(f.recettes), num((f.recettes || 0) - (f.montant || 0)),
+      f.moment || "", [f.km > 0 ? f.km + " km" : "", f.description || ""].filter(Boolean).join(" · "), num(f.montant), num(f.recettes), num((f.recettes || 0) - (f.montant || 0)),
       (f.justificatifs || []).length ? "Oui" : "",
     ])));
     out.push(line(["", `Sous-total ${g.client}`, "", "", `${g.rows.length} frais`, num(g.dep), num(g.rec), num(g.marge), ""]));
@@ -1658,7 +1795,7 @@ async function exportPDF() {
         f.date.split("-").reverse().join("/"),
         f.libelle && f.libelle !== f.type ? f.libelle : f.type,
         f.moment || "",
-        (f.description || "") + ((f.justificatifs || []).length ? " [ticket]" : ""),
+        [f.km > 0 ? f.km + " km" : "", f.description || ""].filter(Boolean).join(" - ") + ((f.justificatifs || []).length ? " [ticket]" : ""),
         f.montant ? eur(f.montant) : "",
         f.recettes ? eur(f.recettes) : "",
         eur((f.recettes || 0) - (f.montant || 0)),
@@ -1693,6 +1830,8 @@ document.getElementById("f-photo").addEventListener("change", onPhotoSelected);
 document.getElementById("f-date").value = new Date().toISOString().split("T")[0];
 populateClientSelect("f-client");
 buildTypeGrid();
+setRecType("Forfait repas");
+setKind("depense");
 updateAirtableBadge();
 renderQuickStats();
 initHistoriqueFilters();
@@ -1710,6 +1849,7 @@ document.getElementById("f-recettes").addEventListener("input", updateMarge);
 document.getElementById("mc-name").addEventListener("keydown", e => { if (e.key === "Enter") addClientFromModal(); });
 document.getElementById("f-montant").addEventListener("keydown", e => { if (e.key === "Enter") submitFrais(); });
 document.getElementById("f-desc").addEventListener("keydown", e => { if (e.key === "Enter") submitFrais(); });
+document.getElementById("f-recettes").addEventListener("keydown", e => { if (e.key === "Enter") submitFrais(); });
 
 // Auto-load from Airtable on startup if configured
 if (airtableConfig.apiKey && airtableConfig.baseId && airtableConfig.tableName) {
