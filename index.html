@@ -55,6 +55,19 @@ button:active { transform: scale(.97); }
 .tab-btn { padding: 10px 18px; border-radius: 10px 10px 0 0; border: none; background: transparent; color: var(--text-muted); font-weight: 500; font-size: 13.5px; border-bottom: 2px solid transparent; transition: all .2s; }
 .tab-btn.active { background: var(--bg); color: var(--text); font-weight: 700; border-bottom-color: var(--accent); }
 .tab-btn:hover:not(.active) { color: var(--text); }
+.tab-btn { position: relative; }
+.tab-badge { display: inline-block; min-width: 16px; padding: 0 4px; margin-left: 4px; border-radius: 8px; background: #F2C744; color: #1a1a1a; font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; }
+@media (max-width: 520px) {
+  .tabs { padding: 8px 6px 0; gap: 2px; }
+  .tab-btn { flex: 1 1 0; min-width: 0; padding: 7px 1px; font-size: 10.5px; line-height: 1.35; white-space: normal; word-spacing: 100vw; }
+  .tab-badge { position: absolute; top: 2px; right: 2px; margin: 0; }
+}
+.verif-filters { display: flex; gap: 8px; margin-bottom: 12px; }
+.verif-help { font-size: 12px; color: var(--text-muted); margin: 0 0 10px; line-height: 1.4; }
+.verif-ok { padding: 14px 16px; border-radius: 14px; border: 1px solid var(--border); background: var(--card); font-size: 13px; color: var(--text-muted); margin-top: 16px; }
+.alert-row { flex-wrap: wrap; }
+.alert-row .tag { font-size: 10px; padding: 2px 6px; border-radius: 6px; background: var(--bg); color: var(--text-muted); }
+.verif-link { margin-top: 16px; width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid #F2C74466; background: rgba(242,199,68,.08); color: #F2C744; font-weight: 600; font-size: 13px; text-align: left; }
 
 /* Main */
 main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
@@ -312,6 +325,7 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
   <button class="tab-btn" onclick="switchTab('historique', this)">📋 Historique</button>
   <button class="tab-btn" onclick="switchTab('stats', this)">📊 Statistiques</button>
   <button class="tab-btn" onclick="switchTab('clients', this)">👥 Clients</button>
+  <button class="tab-btn" onclick="switchTab('verifs', this)">✅ Vérifs<span id="verif-badge" class="tab-badge" style="display:none"></span></button>
 </nav>
 
 <main>
@@ -466,6 +480,23 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
 <!-- ═══ CLIENTS ═══ -->
 <section id="tab-clients" class="tab-content">
   <div id="clients-content"></div>
+</section>
+
+<!-- ═══ VÉRIFICATIONS ═══ -->
+<section id="tab-verifs" class="tab-content">
+  <div class="verif-filters">
+    <select id="v-period" class="input" onchange="renderVerifs()">
+      <option value="60">60 derniers jours</option>
+      <option value="90" selected>3 derniers mois</option>
+      <option value="year">Cette année</option>
+      <option value="all">Tout l'historique</option>
+    </select>
+    <select id="v-show" class="input" onchange="renderVerifs()">
+      <option value="todo">À vérifier</option>
+      <option value="done">Déjà justifiés</option>
+    </select>
+  </div>
+  <div id="verifs-content"></div>
 </section>
 
 </main>
@@ -694,6 +725,7 @@ function switchTab(id, btn) {
   if (id === "historique") renderHistorique();
   if (id === "stats") renderStats();
   if (id === "clients") renderClients();
+  if (id === "verifs") renderVerifs();
 }
 
 // ─── MODALS ───
@@ -1381,6 +1413,7 @@ function resetForm() {
 // ─── QUICK STATS ───
 function renderQuickStats() {
   renderMissingAlerts();
+  if (document.getElementById("tab-verifs").classList.contains("active")) renderVerifs();
   const el = document.getElementById("quick-stats");
   if (frais.length === 0) { el.innerHTML = ""; return; }
   const today = document.getElementById("f-date").value;
@@ -2153,51 +2186,149 @@ function duplicateFrais(id) {
   updateSubmitLabel();
 }
 
-// ─── FORFAITS PEUT-ÊTRE OUBLIÉS ───
-function ignoredAlerts() { try { return JSON.parse(localStorage.getItem("_fign") || "[]"); } catch (_) { return []; } }
-function findMissingForfaits() {
+// ─── VÉRIFICATIONS (forfaits ↔ repas) ───
+// Justifications gardées sur le téléphone : { clé: motif }
+function verifNotes() {
+  let o = {}; try { o = JSON.parse(localStorage.getItem("_fver") || "{}"); } catch (_) {}
+  try { (JSON.parse(localStorage.getItem("_fign") || "[]")).forEach(k => { if (!o["F|" + k]) o["F|" + k] = "Pas de forfait ce jour-là"; }); } catch (_) {}
+  return o;
+}
+function setVerifNote(key, reason) {
+  const o = verifNotes();
+  if (reason) o[key] = reason; else delete o[key];
+  localStorage.setItem("_fver", JSON.stringify(o));
+  localStorage.removeItem("_fign");
+  renderVerifs(); renderMissingAlerts();
+}
+function verifFrom(period) {
+  if (period === "all") return "0000";
+  if (period === "year") return new Date().getFullYear() + "-01-01";
+  const d = new Date(); d.setDate(d.getDate() - Number(period || 60)); return isoLocal(d);
+}
+const isForfait = f => f.type === "Forfait repas" || (f.recettes > 0 && /^repas/i.test(f.type));
+function forfaitSlots(f) {
+  const m = (f.moment || "").toLowerCase();
+  if (m.startsWith("jour")) return ["Midi", "Soir"];
+  if (m === "midi") return ["Midi"];
+  if (m === "soir") return ["Soir"];
+  return (f.recettes || 0) >= 40 ? ["Midi", "Soir"] : ["Repas"];
+}
+function buildChecks(fromIso) {
   const today = isoLocal(new Date());
-  const from = new Date(); from.setDate(from.getDate() - 60); const fromIso = isoLocal(from);
-  const ign = new Set(ignoredAlerts());
   const days = {};
   frais.forEach(f => {
-    if (!f.date || f.date >= today || f.date < fromIso || !f.client) return;
-    const k = f.date + "|" + f.client;
-    const d = days[k] = days[k] || { date: f.date, client: f.client, meal: 0, forfait: false };
-    if (f.type === "Repas / Boissons" && (f.montant || 0) > 0) d.meal += f.montant;
-    if (f.type === "Forfait repas" || (f.recettes > 0 && /^repas/i.test(f.type))) d.forfait = true;
+    if (!f.date || f.date >= today || f.date < fromIso) return;
+    const d = days[f.date] = days[f.date] || { date: f.date, forfaits: [], meals: [] };
+    if (isForfait(f)) d.forfaits.push(f);
+    else if (f.type === "Repas / Boissons" && (f.montant || 0) > 0) d.meals.push(f);
   });
-  return Object.values(days).filter(d => d.meal > 0 && !d.forfait && !ign.has(d.date + "|" + d.client))
-    .sort((a, b) => b.date.localeCompare(a.date));
+  const out = [];
+  Object.values(days).forEach(d => {
+    // 1) Repas payé sans forfait (par client)
+    const byClient = {};
+    d.meals.forEach(m => { if (m.client) (byClient[m.client] = byClient[m.client] || []).push(m); });
+    Object.entries(byClient).forEach(([client, ms]) => {
+      if (d.forfaits.some(f => f.client === client)) return;
+      const meal = ms.reduce((s, m) => s + (m.montant || 0), 0);
+      out.push({ kind: "F", key: "F|" + d.date + "|" + client, date: d.date, client, meal });
+    });
+    // 2) Forfait sans repas saisi (par moment)
+    if (!d.forfaits.length) return;
+    const need = [];
+    d.forfaits.forEach(f => forfaitSlots(f).forEach(sl => need.push({ slot: sl, client: f.client })));
+    const pool = d.meals.filter(m => m.moment !== "Petit-déjeuner").map(m => m.moment === "Midi" || m.moment === "Soir" ? m.moment : "");
+    const missing = [];
+    need.forEach(n => {
+      let i = n.slot === "Repas" ? -1 : pool.indexOf(n.slot);
+      if (i < 0) i = pool.indexOf("");
+      if (i < 0 && n.slot === "Repas") i = pool.length ? 0 : -1;
+      if (i >= 0) pool.splice(i, 1); else missing.push(n);
+    });
+    missing.forEach(n => out.push({ kind: "R", key: "R|" + d.date + "|" + n.slot + "|" + (n.client || ""), date: d.date, client: n.client || "", slot: n.slot }));
+  });
+  return out.sort((a, b) => b.date.localeCompare(a.date));
+}
+function findMissingForfaits() {
+  const notes = verifNotes();
+  return buildChecks(verifFrom(60)).filter(c => !notes[c.key]);
+}
+function updateVerifBadge(n) {
+  const el = document.getElementById("verif-badge");
+  if (!el) return;
+  el.textContent = n > 99 ? "99+" : n; el.style.display = n ? "" : "none";
 }
 function renderMissingAlerts() {
   const el = document.getElementById("missing-alerts");
   if (!el) return;
   const list = findMissingForfaits();
+  updateVerifBadge(list.length);
   if (!list.length) { el.innerHTML = ""; return; }
-  el.innerHTML = `<div class="alert-box">
-    <h4>⚠️ ${list.length} forfait${list.length > 1 ? "s" : ""} peut-être oublié${list.length > 1 ? "s" : ""}</h4>
-    ${list.slice(0, 5).map(d => `<div class="alert-row">
-      <span>${fmtDate(d.date)} · <b>${esc(d.client)}</b> · repas payé ${fmtEuro(d.meal)}</span>
-      <button onclick="addForfaitFor('${d.date}', ${clients.indexOf(d.client)})">+ Forfait</button>
-      <button class="ign" onclick="ignoreAlert('${d.date}', ${clients.indexOf(d.client)})" title="Ce jour-là, pas de forfait">Ignorer</button>
-    </div>`).join("")}
-    ${list.length > 5 ? `<div class="alert-row"><span style="color:var(--text-muted)">… et ${list.length - 5} autre(s) plus ancien(s)</span></div>` : ""}
+  const nf = list.filter(c => c.kind === "F").length, nr = list.length - nf;
+  const parts = [];
+  if (nr) parts.push(`${nr} repas peut-être pas saisi${nr > 1 ? "s" : ""}`);
+  if (nf) parts.push(`${nf} forfait${nf > 1 ? "s" : ""} peut-être oublié${nf > 1 ? "s" : ""}`);
+  el.innerHTML = `<button class="verif-link" onclick="switchTab('verifs', document.querySelectorAll('.tab-btn')[4])">⚠️ ${parts.join(" · ")} — vérifier ›</button>`;
+}
+function verifRow(c, notes, done) {
+  const who = c.client ? ` · <b>${esc(c.client)}</b>` : "";
+  const ci = clients.indexOf(c.client);
+  if (c.kind === "F") {
+    return `<div class="alert-row"><span>${fmtDate(c.date)}${who} · repas payé ${fmtEuro(c.meal)}${done ? `<br><span class="tag">${esc(notes[c.key])}</span>` : ""}</span>
+      ${done ? `<button class="ign" onclick="setVerifNote('${c.key}', '')">Annuler</button>`
+             : `<button onclick="addForfaitFor('${c.date}', ${ci})">+ Forfait</button>
+                <button class="ign" onclick="setVerifNote('${c.key}', 'Pas de forfait ce jour-là')">Pas de forfait</button>`}
+    </div>`;
+  }
+  const slot = c.slot === "Repas" ? "repas" : c.slot.toLowerCase();
+  return `<div class="alert-row"><span>${fmtDate(c.date)}${who} · forfait ${slot}, aucun repas saisi${done ? `<br><span class="tag">${esc(notes[c.key])}</span>` : ""}</span>
+    ${done ? `<button class="ign" onclick="setVerifNote('${c.key}', '')">Annuler</button>`
+           : `<button onclick="addMealFor('${c.date}', ${ci}, '${c.slot === "Repas" ? "" : c.slot}')">+ Repas</button>
+              <button class="ign" onclick="setVerifNote('${c.key}', 'Pris en charge par le client')">Client</button>
+              <button class="ign" onclick="setVerifNote('${c.key}', 'Pas mangé / pas de dépense')">Pas mangé</button>`}
   </div>`;
+}
+function renderVerifs() {
+  const el = document.getElementById("verifs-content");
+  if (!el) return;
+  const notes = verifNotes();
+  const all = buildChecks(verifFrom(document.getElementById("v-period").value));
+  const done = document.getElementById("v-show").value === "done";
+  const list = all.filter(c => done ? !!notes[c.key] : !notes[c.key]);
+  const R = list.filter(c => c.kind === "R"), F = list.filter(c => c.kind === "F");
+  const block = (title, help, rows) => rows.length ? `<div class="alert-box" style="margin-top:0;margin-bottom:14px">
+      <h4>${title} (${rows.length})</h4><p class="verif-help">${help}</p>
+      ${rows.slice(0, 80).map(c => verifRow(c, notes, done)).join("")}
+      ${rows.length > 80 ? `<div class="alert-row"><span style="color:var(--text-muted)">… et ${rows.length - 80} autre(s) plus ancien(s)</span></div>` : ""}
+    </div>` : "";
+  const html = block("🍽️ Repas peut-être pas saisis",
+      done ? "Forfaits sans repas que tu as justifiés." : "Un forfait est déclaré mais aucune dépense « Repas / Boissons » ce jour-là pour ce moment. Ajoute le repas, ou indique que le client l'a pris en charge ou que tu n'as pas mangé.", R)
+    + block("💶 Forfaits peut-être oubliés",
+      done ? "Repas payés sans forfait que tu as justifiés." : "Un repas a été payé mais aucun forfait n'est déclaré ce jour-là pour ce client.", F);
+  el.innerHTML = html || `<div class="verif-ok">${done ? "Aucune vérification justifiée sur cette période." : "✅ Tout est cohérent sur cette période."}</div>`;
+  if (!done) updateVerifBadge(findMissingForfaits().length);
 }
 function addForfaitFor(date, idx) {
   const client = clients[idx];
   if (editingId) cancelEdit();
+  switchTab("saisie", document.querySelectorAll(".tab-btn")[0]);
   setKind("recette"); setRecType("Forfait repas");
   document.getElementById("f-date").value = date;
   if (client) document.getElementById("f-client").value = client;
   window.scrollTo({ top: 0, behavior: "smooth" });
   showToast("Choisis Midi, Soir ou Journée puis enregistre");
 }
-function ignoreAlert(date, idx) {
-  const list = ignoredAlerts(); list.push(date + "|" + clients[idx]);
-  localStorage.setItem("_fign", JSON.stringify(list.slice(-300)));
-  renderMissingAlerts();
+function addMealFor(date, idx, slot) {
+  const client = clients[idx];
+  if (editingId) cancelEdit();
+  switchTab("saisie", document.querySelectorAll(".tab-btn")[0]);
+  setKind("depense");
+  selectedType = "Repas / Boissons"; buildTypeGrid(); updateMarge();
+  setMealMoment(slot || "Midi");
+  document.getElementById("f-date").value = date;
+  if (client) document.getElementById("f-client").value = client;
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  setTimeout(() => document.getElementById("f-montant").focus(), 300);
+  showToast("Indique le montant puis enregistre");
 }
 
 // ─── FILE D'ATTENTE HORS RÉSEAU ───
