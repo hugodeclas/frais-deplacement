@@ -1585,6 +1585,12 @@ async function loadFromAirtable() {
       const depenses = f["Dépenses"] || f["fldKUFXVX1v791wnd"];
       const recettes = f["Recettes"] || f["fldiZlKerKrJw2MyC"];
       const notes = f["Notes"] || f["fldUfJi8CJaILUrUL"] || "";
+      // Anciennes saisies : "Repas" sans dépense = forfait perçu ; "Divers" en recette avec "kilom" = frais km
+      const baseType = categorie || libelle || "Divers";
+      const noDep = !parseFloat(depenses || 0), hasRec = parseFloat(recettes || 0) > 0;
+      let legacyType = baseType;
+      if (baseType === "Repas" && noDep && hasRec) legacyType = "Forfait repas";
+      else if (noDep && hasRec && /kilom/i.test(String(notes))) legacyType = "Frais kilométriques";
       const justif = f["Justificatif"] || f["fldZFvEtyf8Cz7cP4"] || [];
       const km = f["Kilomètres"] || f["fldSPg2FFzrp4x2Kh"] || 0;
 
@@ -1593,10 +1599,8 @@ async function loadFromAirtable() {
         airtableId: r.id,
         date: date,
         client: client,
-        // Anciennes lignes "Repas" sans dépense = un forfait perçu
-        type: ((categorie || libelle) === "Repas" && !parseFloat(depenses || 0) && parseFloat(recettes || 0) > 0)
-          ? "Forfait repas" : (categorie || libelle || "Divers"),
-        libelle: libelle,
+        type: legacyType,
+        libelle: legacyType !== (categorie || libelle) ? "" : libelle,
         montant: parseFloat(depenses || 0),
         recettes: parseFloat(recettes || 0),
         moment: typeof moment === 'string' ? moment.trim() : "",
