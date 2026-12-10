@@ -781,7 +781,20 @@ function populateClientSelect(selectId) {
     sel.appendChild(opt);
   });
   if (clients.includes(current)) sel.value = current;
+  else if (selectId === "f-client") {
+    const last = lastUsedClient();
+    if (last && clients.includes(last)) sel.value = last;
+  }
 }
+
+// Dernier client utilisé : mémorisé à chaque saisie, sinon celui du frais le plus récent
+function lastUsedClient() {
+  const saved = localStorage.getItem("_flc");
+  if (saved && clients.includes(saved)) return saved;
+  const recent = [...frais].filter(f => f.client && f.date).sort((a, b) => b.date.localeCompare(a.date))[0];
+  return recent ? recent.client : "";
+}
+function rememberClient(name) { if (name) localStorage.setItem("_flc", name); }
 
 function addClientFromModal() {
   const name = document.getElementById("mc-name").value.trim();
@@ -795,6 +808,7 @@ function addClientFromModal() {
   }
   populateClientSelect("f-client");
   document.getElementById("f-client").value = name;
+  rememberClient(name);
   document.getElementById("mc-name").value = "";
   closeModal("modal-client");
   showToast(`Client « ${name} » ajouté`);
@@ -1090,6 +1104,7 @@ async function submitFrais() {
 }
 
 async function createFrais(form) {
+  rememberClient(form.client);
   const entry = { id: genId(), ...form };
   frais.unshift(entry);
   save();
@@ -1120,6 +1135,7 @@ async function updateFrais(form) {
   if (!entry) { showToast("Frais introuvable", true); cancelEdit(); return; }
 
   const oldType = entry.type;
+  rememberClient(form.client);
   Object.assign(entry, form);
   // Keep a custom Libellé from Airtable only while the type is unchanged
   if (entry.libelle && (form.type !== oldType || entry.libelle === oldType)) entry.libelle = "";
@@ -1210,6 +1226,8 @@ function cancelEdit() {
   editingId = null;
   document.getElementById("edit-banner").style.display = "none";
   resetForm();
+  const last = lastUsedClient();
+  if (last && clients.includes(last)) document.getElementById("f-client").value = last;
   updateSubmitLabel();
 }
 
@@ -1715,6 +1733,7 @@ async function confirmRenameClient() {
   clients.sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base" }));
   if (clientCreated[oldName] && !clientCreated[newName]) clientCreated[newName] = clientCreated[oldName];
   delete clientCreated[oldName];
+  if (localStorage.getItem("_flc") === oldName) rememberClient(newName);
   save();
 
   let msg = `✅ « ${oldName} » → « ${newName} »`, isErr = false;
