@@ -350,6 +350,15 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
       <label class="label">Type de dépense</label>
       <div class="type-grid" id="type-grid"></div>
     </div>
+    <div id="block-meal" style="margin-top:20px">
+      <label class="label">Quel repas ?</label>
+      <div class="day-choices" id="meal-choices">
+        <button type="button" data-v="Petit-déjeuner">🥐 Petit-déj</button>
+        <button type="button" data-v="Midi">🌞 Midi</button>
+        <button type="button" data-v="Soir">🌙 Soir</button>
+        <button type="button" data-v="">☕ Autre</button>
+      </div>
+    </div>
     <div style="margin-top:20px">
       <label class="label">Montant dépensé (€)</label>
       <input type="number" step="0.01" min="0" inputmode="decimal" id="f-montant" class="input input-mono" placeholder="0,00">
@@ -420,7 +429,7 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
   <div class="filters">
     <select id="h-filter-client" class="input" onchange="renderHistorique()"></select>
     <select id="h-filter-type" class="input" onchange="renderHistorique()"></select>
-    <button class="btn-export" onclick="openExport()">📤 Exporter un mois</button>
+    <button class="btn-export" onclick="openExport()">📤 Exporter (mois ou année)</button>
   </div>
   <div id="h-summary" class="h-totals"></div>
   <div id="history-list"></div>
@@ -549,10 +558,18 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
   <div class="modal modal-md" onclick="event.stopPropagation()">
     <h3>Exporter la note de frais</h3>
     <p class="desc">Détail du mois, regroupé par client, avec sous-totaux et marge.</p>
+    <div class="kind-toggle" style="margin-bottom:14px">
+      <button type="button" id="ex-by-month" class="kind-btn active" onclick="setExportScope('month')">📅 Un mois</button>
+      <button type="button" id="ex-by-year" class="kind-btn" onclick="setExportScope('year')">🗓️ Une année</button>
+    </div>
     <div class="grid-2">
-      <div>
+      <div id="ex-month-wrap">
         <label class="label">Mois</label>
         <input type="month" id="ex-month" class="input" onchange="updateExportPreview()">
+      </div>
+      <div id="ex-year-wrap" style="display:none">
+        <label class="label">Année</label>
+        <select id="ex-year" class="input" onchange="updateExportPreview()"></select>
       </div>
       <div>
         <label class="label">Client</label>
@@ -629,7 +646,13 @@ let airtableConnected = false;
 let selectedMoment = ""; // Midi, Soir, Journée, or empty
 let entryKind = "depense";          // "depense" | "recette"
 let selectedRecType = "Forfait repas";
-let legacyRecette = null;           // old rows holding both a meal expense and its forfait
+let legacyRecette = null;
+let mealMoment = guessMealMoment();
+function guessMealMoment() { const h = new Date().getHours(); return h < 10 ? "Petit-déjeuner" : h < 16 ? "Midi" : "Soir"; }
+function setMealMoment(v) {
+  mealMoment = v;
+  document.querySelectorAll("#meal-choices button").forEach(b => b.classList.toggle("active", b.dataset.v === v));
+}           // old rows holding both a meal expense and its forfait
 
 function save() {
   try {
@@ -930,6 +953,8 @@ function buildTypeGrid() {
     btn.onclick = () => { selectedType = type; buildTypeGrid(); updateMarge(); };
     grid.appendChild(btn);
   });
+  const mb = document.getElementById("block-meal");
+  if (mb) mb.style.display = selectedType === "Repas / Boissons" ? "block" : "none";
 }
 
 // ─── FORFAIT ───
@@ -1182,7 +1207,7 @@ function readForm() {
   return { ...base, type: selectedType,
     montant: parseFloat(document.getElementById("f-montant").value) || 0,
     recettes: legacyRecette ? legacyRecette.recettes : 0,
-    moment: legacyRecette ? legacyRecette.moment : "",
+    moment: legacyRecette ? legacyRecette.moment : (selectedType === "Repas / Boissons" ? mealMoment : ""),
     km: 0 };
 }
 
@@ -1310,6 +1335,7 @@ function startEdit(id) {
     selectedType = TYPES[entry.type] && !isRecetteType(entry.type) ? entry.type : "Divers";
     buildTypeGrid();
     document.getElementById("f-montant").value = entry.montant > 0 ? entry.montant : "";
+    setMealMoment(entry.type === "Repas / Boissons" ? (entry.moment || "") : guessMealMoment());
     if (entry.recettes > 0) {
       // Ancienne ligne qui mélange le repas et son forfait : on garde le forfait tel quel
       legacyRecette = { recettes: entry.recettes, moment: entry.moment || "" };
@@ -1338,6 +1364,7 @@ function cancelEdit() {
 }
 
 function resetForm() {
+  setMealMoment(guessMealMoment());
   document.getElementById("f-montant").value = "";
   document.getElementById("f-recettes").value = "";
   document.getElementById("f-km").value = "";
@@ -1607,6 +1634,7 @@ function renderStats() {
   // Journée = 2 repas, Midi/Soir = 1 repas
   // No forfait (no Moment, no Recettes) = 0 repas counted
   function countMeals(f) {
+    if (f.type !== "Forfait repas") return 0;   // le moment d'un repas payé ne compte pas comme forfait
     const m = (f.moment || "").trim().toLowerCase();
     if (m === "journée" || m === "journee") return 2;
     if (m === "midi" || m === "soir") return 1;
@@ -2351,12 +2379,31 @@ function openExport() {
   sel.innerHTML = '<option value="Tous">Tous les clients</option>' +
     list.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
   sel.value = list.includes(current) ? current : "Tous";
-  updateExportPreview();
+  setExportScope(exportScope);
   openModal("modal-export");
 }
 
+let exportScope = "month";
+function setExportScope(sc) {
+  exportScope = sc;
+  document.getElementById("ex-by-month").classList.toggle("active", sc === "month");
+  document.getElementById("ex-by-year").classList.toggle("active", sc === "year");
+  document.getElementById("ex-month-wrap").style.display = sc === "month" ? "" : "none";
+  document.getElementById("ex-year-wrap").style.display = sc === "year" ? "" : "none";
+  if (sc === "year") {
+    const sel = document.getElementById("ex-year");
+    const years = [...new Set(frais.map(f => (f.date || "").slice(0, 4)).filter(Boolean))].sort().reverse();
+    const cur = sel.value || String(new Date().getFullYear());
+    sel.innerHTML = years.map(y => `<option value="${y}">${y}</option>`).join("");
+    sel.value = years.includes(cur) ? cur : (years[0] || "");
+  }
+  updateExportPreview();
+}
+function exportPeriod() { return exportScope === "year" ? document.getElementById("ex-year").value : document.getElementById("ex-month").value; }
+function periodLabel(p) { return /^\d{4}$/.test(p) ? `année ${p}` : monthLabel(p); }
+
 function getExportData() {
-  const month = document.getElementById("ex-month").value;
+  const month = exportPeriod();
   const client = document.getElementById("ex-client").value || "Tous";
   const rows = frais
     .filter(f => month && f.date && f.date.startsWith(month) && (client === "Tous" || f.client === client))
@@ -2376,10 +2423,10 @@ function getExportData() {
 function updateExportPreview() {
   const d = getExportData();
   const el = document.getElementById("export-preview");
-  if (!d.month) { el.textContent = "Choisis un mois."; return; }
+  if (!d.month) { el.textContent = exportScope === "year" ? "Aucune année disponible." : "Choisis un mois."; return; }
   el.innerHTML = d.rows.length
     ? `${d.rows.length} frais · ${d.groups.length} client${d.groups.length > 1 ? "s" : ""} · Dépenses ${fmtEuro(d.dep)} · Recettes ${fmtEuro(d.rec)} · Marge <b style="color:${d.marge >= 0 ? "var(--success)" : "var(--danger)"}">${fmtEuro(d.marge)}</b>`
-    : "Aucun frais sur ce mois.";
+    : "Aucun frais sur cette période.";
 }
 
 function exportFilename(d, ext) {
@@ -2398,12 +2445,12 @@ function downloadBlob(blob, filename) {
 
 function exportCSV() {
   const d = getExportData();
-  if (!d.rows.length) { showToast("Aucun frais sur ce mois", true); return; }
+  if (!d.rows.length) { showToast("Aucun frais sur cette période", true); return; }
   const num = n => (n || 0).toFixed(2).replace(".", ",");
   const cell = v => { const s = String(v == null ? "" : v); return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const line = arr => arr.map(cell).join(";");
   const out = [];
-  out.push(line([`Note de frais — ${monthLabel(d.month)}`]));
+  out.push(line([`Note de frais — ${periodLabel(d.month)}`]));
   out.push(line([`Client : ${d.client === "Tous" ? "Tous les clients" : d.client}`]));
   out.push("");
   out.push(line(["Date", "Client", "Type", "Moment", "Description", "Dépenses", "Recettes", "Marge", "Ticket"]));
@@ -2433,7 +2480,7 @@ function loadScript(src) {
 
 async function exportPDF() {
   const d = getExportData();
-  if (!d.rows.length) { showToast("Aucun frais sur ce mois", true); return; }
+  if (!d.rows.length) { showToast("Aucun frais sur cette période", true); return; }
   showToast("⏳ Préparation du PDF...");
   try {
     await loadScript("https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js");
@@ -2450,7 +2497,7 @@ async function exportPDF() {
   const signColor = n => (n >= 0 ? green : red);
 
   doc.setFont("helvetica", "bold"); doc.setFontSize(18);
-  doc.text(`Note de frais — ${monthLabel(d.month)}`, 14, 20);
+  doc.text(`Note de frais — ${periodLabel(d.month)}`, 14, 20);
   doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(110);
   doc.text(`Client : ${d.client === "Tous" ? "Tous les clients" : d.client}   ·   ${d.rows.length} frais   ·   édité le ${new Date().toLocaleDateString("fr-FR")}`, 14, 27);
   doc.setTextColor(0);
@@ -2525,6 +2572,8 @@ if ("serviceWorker" in navigator && (location.protocol === "https:" || location.
   navigator.serviceWorker.register("sw.js").catch(() => {});
 }
 document.querySelectorAll("#d-forfait button").forEach(b => b.addEventListener("click", () => setDayForfait(b.dataset.v)));
+document.querySelectorAll("#meal-choices button").forEach(b => b.addEventListener("click", () => setMealMoment(b.dataset.v)));
+setMealMoment(mealMoment);
 document.getElementById("f-date").value = isoLocal(new Date());
 populateClientSelect("f-client");
 buildTypeGrid();
