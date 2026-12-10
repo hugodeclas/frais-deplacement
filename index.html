@@ -196,6 +196,8 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
 .travel-table td { text-align: right; padding: 8px 4px; border-top: 1px solid var(--border); font-family: 'JetBrains Mono', monospace; }
 .travel-table tr.cur td { color: var(--accent); }
 .travel-table td b { font-size: 15px; }
+.ana-help { font-size: 12px; line-height: 1.45; color: var(--text-muted); margin: -6px 0 14px; padding: 10px 12px; border-radius: 10px; background: var(--input-bg); }
+.ana-help b { color: var(--text); }
 /* Synthèse statistiques */
 .synth-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--text-muted); }
 .synth-value { font-size: 34px; font-weight: 800; letter-spacing: -.02em; margin: 2px 0 6px; }
@@ -1358,20 +1360,12 @@ function renderQuickStats() {
   const todayFrais = frais.filter(f => f.date === today);
   const totalDepToday = todayFrais.reduce((s, f) => s + (f.montant || 0), 0);
   const totalRecToday = todayFrais.reduce((s, f) => s + (f.recettes || 0), 0);
-  const totalDepAll = frais.reduce((s, f) => s + (f.montant || 0), 0);
-  const totalRecAll = frais.reduce((s, f) => s + (f.recettes || 0), 0);
   el.innerHTML = `
     <div class="stat-card">
       <div class="blob" style="background:var(--accent)"></div>
       <div class="card-label">Dépenses du jour</div>
       <div class="card-value">${fmtEuro(totalDepToday)}</div>
       <div class="card-sub">Recettes : ${fmtEuro(totalRecToday)} · Solde : ${fmtEuro(totalRecToday - totalDepToday)}</div>
-    </div>
-    <div class="stat-card">
-      <div class="blob" style="background:var(--accent2)"></div>
-      <div class="card-label">Total général</div>
-      <div class="card-value">${fmtEuro(totalDepAll)}</div>
-      <div class="card-sub">Recettes : ${fmtEuro(totalRecAll)} · Solde : ${fmtEuro(totalRecAll - totalDepAll)}</div>
     </div>
     ${weekMarginCard()}
   `;
@@ -1787,7 +1781,6 @@ function renderTravelDays(fc) {
   const cur = String(new Date().getFullYear());
   return `<div class="chart-box">
     <div class="chart-title">🗓️ Jours de déplacement par année</div>
-    <div class="photo-info" style="margin:-6px 0 12px">D'après tes forfaits repas : midi = demi-journée du matin, soir = demi-journée d'après-midi.</div>
     <table class="travel-table">
       <thead><tr><th>Année</th><th>Jours</th><th>Journées<br>entières</th><th>Demi-<br>journées</th><th>Nuits sur<br>place</th></tr></thead>
       <tbody>${list.map(([y, Y]) => `<tr${y === cur ? ' class="cur"' : ""}>
@@ -1822,6 +1815,11 @@ function renderAnalysis(fc, filtered) {
   return `<div class="chart-box">
     <div class="chart-title">🔎 Analyse</div>
     <div class="top-switch">${tabs.map(([k, l]) => `<button type="button" class="${k === anaMode ? "active" : ""}" style="${k === anaMode ? "color:var(--accent);border-color:var(--accent)" : ""}" onclick="setAnaMode('${k}')">${l}</button>`).join("")}</div>
+    <div class="ana-help">${{
+      mois: "<b>Mois</b> — ta marge (recettes − dépenses) pour chacun des 12 derniers mois. Vert : tu as gagné, rouge : tu as perdu.",
+      trajets: "<b>Trajets</b> — chaque déplacement regroupe les jours rapprochés chez un même client, avec ce que la mission t'a rapporté.",
+      annees: "<b>Années</b> — le nombre de jours passés en déplacement chaque année, déduit de tes forfaits repas (midi = départ le matin, soir = départ l'après-midi).",
+    }[anaMode] || ""}</div>
     ${body}
   </div>`;
 }
