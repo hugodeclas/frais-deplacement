@@ -156,7 +156,33 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
 .forfait-clear { padding: 6px 10px; font-size: 14px; color: var(--text-muted); }
 .forfait-clear:hover { color: var(--danger); border-color: var(--danger); }
 
+/* Edit mode */
+.edit-banner { display: none; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; margin-bottom: 18px; border-radius: 12px; background: rgba(91,141,239,.12); border: 1px solid var(--accent2); color: var(--accent2); font-size: 13px; font-weight: 700; }
+.edit-banner button { padding: 6px 14px; border-radius: 8px; border: 1px solid var(--accent2); background: transparent; color: var(--accent2); font-weight: 600; font-size: 12px; }
+.btn-edit { width: 32px; height: 32px; border-radius: 8px; border: none; background: transparent; color: var(--text-muted); font-size: 14px; display: flex; align-items: center; justify-content: center; }
+.btn-edit:hover { color: var(--accent2); background: rgba(91,141,239,.1); }
+.hi-actions { display: flex; flex-direction: column; gap: 2px; }
+.hi-photo { text-decoration: none; font-size: 12px; color: var(--accent2); font-weight: 600; }
+
+/* Photo */
+.photo-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.photo-btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 12px; border: 1px dashed var(--border); background: var(--input-bg); color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer; }
+.photo-btn:hover { border-color: var(--accent); }
+.photo-info { font-size: 12px; color: var(--text-muted); }
+.photo-preview { display: none; margin-top: 10px; max-width: 160px; max-height: 160px; border-radius: 10px; border: 1px solid var(--border); object-fit: cover; }
+
+/* History summary */
+.h-totals { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; margin-bottom: 14px; padding: 12px 16px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; }
+.h-totals b { font-family: 'JetBrains Mono', monospace; }
+.btn-export { padding: 10px 16px; border-radius: 12px; border: 1px solid var(--border); background: var(--input-bg); color: var(--text); font-size: 13px; font-weight: 600; }
+.btn-export:hover { border-color: var(--accent); }
+.export-actions { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+.export-actions button { flex: 1; min-width: 140px; }
+#export-preview { font-size: 12px; color: var(--text-muted); margin-top: 10px; }
+
 @media (max-width: 640px) {
+  .modal-sm, .modal-md { width: calc(100vw - 32px); }
+  .modal { padding: 24px 20px; }
   .grid-2, .grid-montant { grid-template-columns: 1fr; }
   .stat-cards { flex-direction: column; }
   .header { padding: 14px 16px; }
@@ -196,6 +222,10 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
 
 <!-- ═══ SAISIE ═══ -->
 <section id="tab-saisie" class="tab-content active">
+  <div id="edit-banner" class="edit-banner">
+    <span>✏️ Modification d'un frais</span>
+    <button type="button" onclick="cancelEdit()">Annuler</button>
+  </div>
   <div class="grid-2">
     <div>
       <label class="label">Date</label>
@@ -239,7 +269,19 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
     <input id="f-desc" class="input" placeholder="Note optionnelle...">
   </div>
 
-  <button class="btn-primary" onclick="submitFrais()">Enregistrer le frais</button>
+  <div style="margin-top:16px">
+    <label class="label">Photo du ticket</label>
+    <div class="photo-row">
+      <label class="photo-btn">📷 Ajouter une photo
+        <input type="file" id="f-photo" accept="image/*" style="display:none">
+      </label>
+      <span id="photo-info" class="photo-info"></span>
+      <button type="button" id="photo-clear" class="forfait-btn forfait-clear" style="display:none" onclick="clearPhoto()" title="Retirer la photo">✕</button>
+    </div>
+    <img id="photo-preview" class="photo-preview" alt="Aperçu du ticket">
+  </div>
+
+  <button class="btn-primary" id="submit-btn" onclick="submitFrais()">Enregistrer le frais</button>
 
   <div id="quick-stats" class="stat-cards" style="margin-top:20px"></div>
 </section>
@@ -249,8 +291,9 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
   <div class="filters">
     <select id="h-filter-client" class="input" onchange="renderHistorique()"></select>
     <select id="h-filter-type" class="input" onchange="renderHistorique()"></select>
-    <div class="filter-summary" id="h-summary"></div>
+    <button class="btn-export" onclick="openExport()">📤 Exporter un mois</button>
   </div>
+  <div id="h-summary" class="h-totals"></div>
   <div id="history-list"></div>
 </section>
 
@@ -326,6 +369,32 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
     <div class="modal-actions">
       <button class="btn-cancel" onclick="closeModal('modal-airtable')">Annuler</button>
       <button class="btn-confirm" onclick="saveAirtable()">Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL : Export -->
+<div id="modal-export" class="modal-overlay" style="display:none" onclick="closeModal('modal-export')">
+  <div class="modal modal-md" onclick="event.stopPropagation()">
+    <h3>Exporter la note de frais</h3>
+    <p class="desc">Détail du mois, regroupé par client, avec sous-totaux et marge.</p>
+    <div class="grid-2">
+      <div>
+        <label class="label">Mois</label>
+        <input type="month" id="ex-month" class="input" onchange="updateExportPreview()">
+      </div>
+      <div>
+        <label class="label">Client</label>
+        <select id="ex-client" class="input" onchange="updateExportPreview()"></select>
+      </div>
+    </div>
+    <div id="export-preview"></div>
+    <div class="export-actions">
+      <button class="btn-export" onclick="exportCSV()">📊 Excel (CSV)</button>
+      <button class="btn-confirm" onclick="exportPDF()">📄 PDF</button>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeModal('modal-export')">Fermer</button>
     </div>
   </div>
 </div>
@@ -665,58 +734,299 @@ function updateMarge() {
   }
 }
 
-// ─── SUBMIT ───
-async function submitFrais() {
-  const date = document.getElementById("f-date").value;
-  const client = document.getElementById("f-client").value;
-  const depense = parseFloat(document.getElementById("f-montant").value) || 0;
-  const recette = parseFloat(document.getElementById("f-recettes").value) || 0;
-  const desc = document.getElementById("f-desc").value.trim();
+// ─── HELPERS ───
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function airtableReady() {
+  return !!(airtableConfig.apiKey && airtableConfig.baseId && airtableConfig.tableName);
+}
+function isAirtableId(id) { return typeof id === "string" && /^rec[A-Za-z0-9]{14}$/.test(id); }
 
-  if (!client || (depense <= 0 && recette <= 0)) {
-    showToast("Veuillez remplir le client et au moins un montant", true);
+// Airtable fields (names): Client, Date, Catégorie, Libellé, Moment, Recettes, Dépenses, Notes, Justificatif
+function buildAirtableFields(entry, forUpdate) {
+  const fields = {
+    Date: entry.date,
+    Client: entry.client,
+    "Libellé": entry.libelle || entry.type,
+    "Catégorie": entry.type,
+    "Dépenses": entry.montant || 0,
+    Notes: entry.description || "",
+  };
+  if (forUpdate) {
+    fields["Recettes"] = entry.recettes > 0 ? entry.recettes : null;
+    fields["Moment"] = entry.moment || "";
+  } else {
+    if (entry.recettes > 0) fields["Recettes"] = entry.recettes;
+    if (entry.moment) fields["Moment"] = entry.moment;
+  }
+  return fields;
+}
+
+async function patchAirtable(id, fields) {
+  const url = `https://api.airtable.com/v0/${airtableConfig.baseId}/${encodeURIComponent(airtableConfig.tableName)}/${id}`;
+  try {
+    const res = await fetch(url, {
+      method: "PATCH",
+      headers: { "Authorization": "Bearer " + airtableConfig.apiKey, "Content-Type": "application/json" },
+      body: JSON.stringify({ fields }),
+    });
+    if (!res.ok) {
+      let errMsg = "HTTP " + res.status;
+      try { const ed = await res.json(); if (ed?.error?.message) errMsg = ed.error.message; } catch(_) {}
+      addSyncLog("❌ Modification : " + errMsg, true);
+      return { ok: false, error: errMsg };
+    }
+    addSyncLog("✅ Modifié → " + (fields["Catégorie"] || "") + " " + fmtEuro(fields["Dépenses"] || 0));
+    return { ok: true };
+  } catch (e) {
+    addSyncLog("❌ Réseau : " + (e.message || e), true);
+    return { ok: false, error: "réseau" };
+  }
+}
+
+// ─── PHOTO DU TICKET ───
+let pendingPhoto = null; // { base64, contentType, filename, dataUrl }
+
+function loadImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Format d'image non lu par le navigateur")); };
+    img.src = url;
+  });
+}
+
+// Resize to max 1600 px and JPEG-compress so the upload stays well under Airtable's 5 MB limit
+async function compressImage(file) {
+  const img = await loadImage(file);
+  let maxSide = 1600, quality = 0.75, dataUrl;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.naturalWidth * scale);
+    canvas.height = Math.round(img.naturalHeight * scale);
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    dataUrl = canvas.toDataURL("image/jpeg", quality);
+    if (dataUrl.length * 0.75 < 3.5 * 1024 * 1024) break;
+    maxSide = Math.round(maxSide * 0.75); quality -= 0.1;
+  }
+  return { dataUrl, base64: dataUrl.split(",")[1], contentType: "image/jpeg" };
+}
+
+async function onPhotoSelected(e) {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  const info = document.getElementById("photo-info");
+  info.textContent = "⏳ Préparation de la photo...";
+  try {
+    const p = await compressImage(file);
+    pendingPhoto = p;
+    const kb = Math.round(p.base64.length * 0.75 / 1024);
+    info.textContent = `📎 Photo prête (${kb} Ko)`;
+    const prev = document.getElementById("photo-preview");
+    prev.src = p.dataUrl; prev.style.display = "block";
+    document.getElementById("photo-clear").style.display = "inline-block";
+    if (!airtableReady()) showToast("La photo ne sera envoyée que si Airtable est configuré", true);
+  } catch (err) {
+    pendingPhoto = null;
+    info.textContent = "";
+    showToast("Impossible de lire cette photo : " + err.message, true);
+  }
+}
+
+function clearPhoto() {
+  pendingPhoto = null;
+  const prev = document.getElementById("photo-preview");
+  prev.src = ""; prev.style.display = "none";
+  document.getElementById("photo-clear").style.display = "none";
+  const entry = editingId ? frais.find(f => f.id === editingId) : null;
+  document.getElementById("photo-info").textContent =
+    entry && entry.justificatifs && entry.justificatifs.length ? "📎 Ticket déjà joint — une nouvelle photo s'ajoutera" : "";
+}
+
+async function uploadPhoto(entry, photo) {
+  const recordId = entry.airtableId || entry.id;
+  if (!airtableReady() || !isAirtableId(recordId)) return false;
+  const filename = `ticket_${entry.date}_${(entry.client || "").replace(/[^A-Za-z0-9]+/g, "-")}.jpg`;
+  const url = `https://content.airtable.com/v0/${airtableConfig.baseId}/${recordId}/${encodeURIComponent("Justificatif")}/uploadAttachment`;
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Authorization": "Bearer " + airtableConfig.apiKey, "Content-Type": "application/json" },
+      body: JSON.stringify({ contentType: photo.contentType, file: photo.base64, filename }),
+    });
+    if (!res.ok) {
+      let errMsg = "HTTP " + res.status;
+      try { const ed = await res.json(); if (ed?.error?.message) errMsg = ed.error.message; else if (ed?.error?.type) errMsg = ed.error.type; } catch(_) {}
+      addSyncLog("❌ Photo : " + errMsg, true);
+      return false;
+    }
+    const data = await res.json();
+    const atts = data && data.fields ? Object.values(data.fields).find(v => Array.isArray(v)) : null;
+    if (atts) entry.justificatifs = atts.map(a => ({ url: a.url, name: a.filename }));
+    else entry.justificatifs = [...(entry.justificatifs || []), { url: "", name: filename }];
+    save();
+    addSyncLog("✅ Photo envoyée → " + filename);
+    return true;
+  } catch (e) {
+    addSyncLog("❌ Photo (réseau) : " + (e.message || e), true);
+    return false;
+  }
+}
+
+// ─── SUBMIT (création ou modification) ───
+let editingId = null;
+
+function readForm() {
+  return {
+    date: document.getElementById("f-date").value,
+    client: document.getElementById("f-client").value,
+    montant: parseFloat(document.getElementById("f-montant").value) || 0,
+    recettes: parseFloat(document.getElementById("f-recettes").value) || 0,
+    description: document.getElementById("f-desc").value.trim(),
+    type: selectedType,
+    moment: selectedMoment,
+  };
+}
+
+async function submitFrais() {
+  const form = readForm();
+  if (!form.client || !form.date || (form.montant <= 0 && form.recettes <= 0)) {
+    showToast("Veuillez remplir la date, le client et au moins un montant", true);
     return;
   }
+  const btn = document.getElementById("submit-btn");
+  btn.disabled = true; btn.style.opacity = ".6";
+  try {
+    if (editingId) await updateFrais(form);
+    else await createFrais(form);
+  } finally {
+    btn.disabled = false; btn.style.opacity = "";
+  }
+}
 
-  const entry = { id: genId(), date, client, type: selectedType, montant: depense, recettes: recette, moment: selectedMoment, description: desc };
+async function createFrais(form) {
+  const entry = { id: genId(), ...form };
   frais.unshift(entry);
   save();
 
-  // Push to Airtable with correct field IDs:
-  // fld7jOxDQI6hQBkcJ = Client, fldCEksLmYCG17KgY = Date
-  // fldQP99LRs06cN36y = Catégorie, fldnG6c7WcL9kAuZF = Libellé
-  // fldsULm9kM0fCunhk = Moment, fldiZlKerKrJw2MyC = Recettes
-  // fldKUFXVX1v791wnd = Dépenses, fldUfJi8CJaILUrUL = Notes
-  const airtableFields = {
-    Date: date,
-    Client: client,
-    "Libellé": selectedType,
-    "Catégorie": selectedType,
-    "Dépenses": depense,
-    Notes: desc,
-  };
-  if (recette > 0) airtableFields["Recettes"] = recette;
-  if (selectedMoment) airtableFields["Moment"] = selectedMoment;
+  const photo = pendingPhoto;
+  const airtableResult = await pushToAirtable(buildAirtableFields(entry, false));
 
-  const airtableResult = await pushToAirtable(airtableFields);
-
-  if (airtableResult && !airtableResult.error) {
-    showToast("✅ Frais enregistré + synchronisé Airtable !");
-  } else if (airtableConfig.apiKey) {
-    showToast("Frais enregistré localement (erreur Airtable)", true);
+  if (airtableResult && airtableResult.id) {
+    // Keep the Airtable record id so later edits, deletions and photo uploads target the right record
+    entry.id = airtableResult.id;
+    entry.airtableId = airtableResult.id;
+    save();
+    let photoMsg = "";
+    if (photo) photoMsg = (await uploadPhoto(entry, photo)) ? " + photo" : " (photo non envoyée)";
+    showToast("✅ Frais enregistré + synchronisé Airtable" + photoMsg, photoMsg.includes("non"));
+  } else if (airtableReady()) {
+    showToast("Frais enregistré localement (erreur Airtable)" + (photo ? ", photo non envoyée" : ""), true);
   } else {
-    showToast("Frais enregistré !");
+    showToast(photo ? "Frais enregistré (photo non envoyée : Airtable non configuré)" : "Frais enregistré !", !!photo);
   }
 
-  // Reset
+  resetForm();
+  renderQuickStats();
+}
+
+async function updateFrais(form) {
+  const entry = frais.find(f => f.id === editingId);
+  if (!entry) { showToast("Frais introuvable", true); cancelEdit(); return; }
+
+  const oldType = entry.type;
+  Object.assign(entry, form);
+  // Keep a custom Libellé from Airtable only while the type is unchanged
+  if (entry.libelle && (form.type !== oldType || entry.libelle === oldType)) entry.libelle = "";
+  save();
+
+  const photo = pendingPhoto;
+  let msg = "✅ Frais modifié", isErr = false;
+  const recordId = entry.airtableId || entry.id;
+
+  if (airtableReady()) {
+    if (isAirtableId(recordId)) {
+      const r = await patchAirtable(recordId, buildAirtableFields(entry, true));
+      if (r.ok) msg += " + Airtable"; else { msg = "Modifié localement, erreur Airtable : " + r.error; isErr = true; }
+    } else {
+      // Never reached Airtable before: send it now as a new record
+      const created = await pushToAirtable(buildAirtableFields(entry, false));
+      if (created && created.id) { entry.id = created.id; entry.airtableId = created.id; save(); msg += " + envoyé à Airtable"; }
+      else { msg = "Modifié localement (erreur Airtable)"; isErr = true; }
+    }
+    if (photo) {
+      if (await uploadPhoto(entry, photo)) msg += " + photo";
+      else { msg += " (photo non envoyée)"; isErr = true; }
+    }
+  } else if (photo) {
+    msg += " (photo non envoyée : Airtable non configuré)"; isErr = true;
+  }
+
+  showToast(msg, isErr);
+  cancelEdit();
+  renderQuickStats();
+  switchTab("historique", document.querySelectorAll(".tab-btn")[1]);
+}
+
+function highlightMoment(moment) {
+  selectedMoment = moment || "";
+  const btns = document.querySelectorAll(".forfait-btn:not(.forfait-clear)");
+  btns.forEach(b => b.classList.remove("active"));
+  const idx = { "Midi": 0, "Soir": 1, "Journée": 2 }[selectedMoment];
+  if (idx !== undefined && btns[idx]) btns[idx].classList.add("active");
+  const info = document.getElementById("moment-info");
+  info.style.display = selectedMoment ? "block" : "none";
+  info.textContent = selectedMoment ? `Moment : ${selectedMoment}` : "";
+}
+
+function startEdit(id) {
+  const entry = frais.find(f => f.id === id);
+  if (!entry) return;
+  editingId = id;
+  pendingPhoto = null;
+
+  document.getElementById("f-date").value = entry.date;
+  if (entry.client && !clients.includes(entry.client)) { clients.push(entry.client); clients.sort(); save(); }
+  populateClientSelect("f-client");
+  document.getElementById("f-client").value = entry.client;
+  selectedType = TYPES[entry.type] ? entry.type : "Divers";
+  buildTypeGrid();
+  document.getElementById("f-montant").value = entry.montant > 0 ? entry.montant : "";
+  document.getElementById("f-recettes").value = entry.recettes > 0 ? entry.recettes : "";
+  document.getElementById("f-desc").value = entry.description || "";
+  highlightMoment(entry.moment);
+  updateMarge();
+  clearPhoto();
+
+  document.getElementById("edit-banner").style.display = "flex";
+  document.getElementById("submit-btn").textContent = "Mettre à jour le frais";
+  switchTab("saisie", document.querySelectorAll(".tab-btn")[0]);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function cancelEdit() {
+  editingId = null;
+  document.getElementById("edit-banner").style.display = "none";
+  document.getElementById("submit-btn").textContent = "Enregistrer le frais";
+  resetForm();
+}
+
+function resetForm() {
   document.getElementById("f-montant").value = "";
   document.getElementById("f-recettes").value = "";
   document.getElementById("f-desc").value = "";
   document.getElementById("marge-info").style.display = "none";
-  document.getElementById("moment-info").style.display = "none";
-  selectedMoment = "";
-  document.querySelectorAll(".forfait-btn:not(.forfait-clear)").forEach(btn => btn.classList.remove("active"));
-  renderQuickStats();
+  highlightMoment("");
+  pendingPhoto = null;
+  clearPhoto();
+  document.getElementById("photo-info").textContent = "";
 }
 
 // ─── QUICK STATS ───
@@ -752,9 +1062,14 @@ function renderHistorique() {
   const filtered = frais.filter(f =>
     (fc === "Tous" || f.client === fc) && (ft === "Tous" || f.type === ft)
   );
-  const total = filtered.reduce((s, f) => s + f.montant, 0);
-  document.getElementById("h-summary").textContent =
-    `${filtered.length} résultat${filtered.length > 1 ? "s" : ""} — Total : ${fmtEuro(total)}`;
+  const totalDep = filtered.reduce((s, f) => s + (f.montant || 0), 0);
+  const totalRec = filtered.reduce((s, f) => s + (f.recettes || 0), 0);
+  const marge = totalRec - totalDep;
+  document.getElementById("h-summary").innerHTML = `
+    <span>${filtered.length} frais</span>
+    <span>Dépenses <b style="color:var(--danger)">${fmtEuro(totalDep)}</b></span>
+    <span>Recettes <b style="color:var(--success)">${fmtEuro(totalRec)}</b></span>
+    <span>Marge <b style="color:${marge >= 0 ? "var(--success)" : "var(--danger)"}">${marge >= 0 ? "+" : ""}${fmtEuro(marge)}</b></span>`;
 
   const list = document.getElementById("history-list");
   if (filtered.length === 0) {
@@ -765,21 +1080,28 @@ function renderHistorique() {
     const t = TYPES[f.type] || { icon: "📎", color: "#999" };
     const hasRecettes = f.recettes && f.recettes > 0;
     const label = (f.libelle && f.libelle !== f.type) ? f.libelle : f.type;
+    const photos = (f.justificatifs || []).filter(p => p.url);
+    const photoLinks = photos.map((p, i) =>
+      `<a class="hi-photo" href="${esc(p.url)}" target="_blank" rel="noopener" title="Voir le ticket">📎${photos.length > 1 ? i + 1 : " Ticket"}</a>`).join(" ");
     return `<div class="history-item">
       <div class="hi-icon" style="background:${t.color}18">${t.icon}</div>
       <div class="hi-body">
-        <div class="hi-type">${label}${f.moment ? ` <span style="font-size:11px;color:var(--text-muted)">(${f.moment})</span>` : ""}</div>
+        <div class="hi-type">${esc(label)}${f.moment ? ` <span style="font-size:11px;color:var(--text-muted)">(${esc(f.moment)})</span>` : ""}</div>
         <div class="hi-meta">
-          <span>${fmtDate(f.date)}</span><span>·</span><span>${f.client}</span>
-          <span>·</span><span style="color:${t.color};font-weight:600;font-size:11px">${f.type}</span>
-          ${f.description ? `<span>·</span><span style="font-style:italic">${f.description}</span>` : ""}
+          <span>${fmtDate(f.date)}</span><span>·</span><span>${esc(f.client)}</span>
+          <span>·</span><span style="color:${t.color};font-weight:600;font-size:11px">${esc(f.type)}</span>
+          ${f.description ? `<span>·</span><span style="font-style:italic">${esc(f.description)}</span>` : ""}
+          ${photoLinks ? `<span>·</span>${photoLinks}` : ""}
         </div>
       </div>
       <div style="text-align:right">
         ${f.montant > 0 ? `<div class="hi-amount" style="color:${t.color}">-${fmtEuro(f.montant)}</div>` : ""}
         ${hasRecettes ? `<div style="font-size:11px;color:var(--success);font-weight:600;font-family:'JetBrains Mono',monospace">+${fmtEuro(f.recettes)}</div>` : ""}
       </div>
-      <button class="btn-delete" onclick="deleteFrais('${f.id}')" title="Supprimer">✕</button>
+      <div class="hi-actions">
+        <button class="btn-edit" onclick="startEdit('${esc(f.id)}')" title="Modifier">✏️</button>
+        <button class="btn-delete" onclick="deleteFrais('${esc(f.id)}')" title="Supprimer">✕</button>
+      </div>
     </div>`;
   }).join("");
 }
@@ -787,8 +1109,10 @@ function renderHistorique() {
 async function deleteFrais(id) {
   if (!confirm("Supprimer ce frais ?")) return;
 
-  // Check if this is an Airtable record (id starts with "rec")
-  const isAirtable = id.startsWith("rec") && airtableConfig.apiKey && airtableConfig.baseId && airtableConfig.tableName;
+  const target = frais.find(f => f.id === id);
+  const recordId = (target && target.airtableId) || id;
+  const isAirtable = isAirtableId(recordId) && airtableReady();
+  if (editingId === id) cancelEdit();
 
   // Remove locally
   frais = frais.filter(f => f.id !== id);
@@ -799,7 +1123,7 @@ async function deleteFrais(id) {
   // Delete from Airtable
   if (isAirtable) {
     try {
-      const url = `https://api.airtable.com/v0/${airtableConfig.baseId}/${encodeURIComponent(airtableConfig.tableName)}/${id}`;
+      const url = `https://api.airtable.com/v0/${airtableConfig.baseId}/${encodeURIComponent(airtableConfig.tableName)}/${recordId}`;
       const res = await fetch(url, {
         method: "DELETE",
         headers: { "Authorization": "Bearer " + airtableConfig.apiKey },
@@ -1128,6 +1452,7 @@ async function loadFromAirtable() {
       const depenses = f["Dépenses"] || f["fldKUFXVX1v791wnd"];
       const recettes = f["Recettes"] || f["fldiZlKerKrJw2MyC"];
       const notes = f["Notes"] || f["fldUfJi8CJaILUrUL"] || "";
+      const justif = f["Justificatif"] || f["fldZFvEtyf8Cz7cP4"] || [];
 
       return {
         id: r.id,
@@ -1140,6 +1465,7 @@ async function loadFromAirtable() {
         recettes: parseFloat(recettes || 0),
         moment: typeof moment === 'string' ? moment.trim() : "",
         description: typeof notes === 'string' ? notes.trim() : "",
+        justificatifs: Array.isArray(justif) ? justif.map(a => ({ url: a.url, name: a.filename })) : [],
       };
     }).filter(f => f.date);
 
@@ -1176,7 +1502,194 @@ async function loadFromAirtable() {
   }
 }
 
+// ─── EXPORT MENSUEL ───
+function currentMonth() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+function monthLabel(m) {
+  const s = new Date(m + "-01T00:00:00").toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+function openExport() {
+  const monthInput = document.getElementById("ex-month");
+  if (!monthInput.value) monthInput.value = currentMonth();
+  const sel = document.getElementById("ex-client");
+  const current = sel.value || "Tous";
+  const list = [...new Set(frais.map(f => f.client).filter(Boolean))].sort();
+  sel.innerHTML = '<option value="Tous">Tous les clients</option>' +
+    list.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+  sel.value = list.includes(current) ? current : "Tous";
+  updateExportPreview();
+  openModal("modal-export");
+}
+
+function getExportData() {
+  const month = document.getElementById("ex-month").value;
+  const client = document.getElementById("ex-client").value || "Tous";
+  const rows = frais
+    .filter(f => month && f.date && f.date.startsWith(month) && (client === "Tous" || f.client === client))
+    .sort((a, b) => (a.client || "").localeCompare(b.client || "", "fr") || a.date.localeCompare(b.date));
+  const groups = [];
+  rows.forEach(f => {
+    let g = groups[groups.length - 1];
+    if (!g || g.client !== f.client) { g = { client: f.client, rows: [], dep: 0, rec: 0 }; groups.push(g); }
+    g.rows.push(f); g.dep += f.montant || 0; g.rec += f.recettes || 0;
+  });
+  groups.forEach(g => g.marge = g.rec - g.dep);
+  const dep = groups.reduce((s, g) => s + g.dep, 0);
+  const rec = groups.reduce((s, g) => s + g.rec, 0);
+  return { month, client, rows, groups, dep, rec, marge: rec - dep };
+}
+
+function updateExportPreview() {
+  const d = getExportData();
+  const el = document.getElementById("export-preview");
+  if (!d.month) { el.textContent = "Choisis un mois."; return; }
+  el.innerHTML = d.rows.length
+    ? `${d.rows.length} frais · ${d.groups.length} client${d.groups.length > 1 ? "s" : ""} · Dépenses ${fmtEuro(d.dep)} · Recettes ${fmtEuro(d.rec)} · Marge <b style="color:${d.marge >= 0 ? "var(--success)" : "var(--danger)"}">${fmtEuro(d.marge)}</b>`
+    : "Aucun frais sur ce mois.";
+}
+
+function exportFilename(d, ext) {
+  const suffix = d.client === "Tous" ? "" : "_" + d.client.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9]+/g, "-");
+  return `Note_de_frais_${d.month}${suffix}.${ext}`;
+}
+
+function downloadBlob(blob, filename) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+function exportCSV() {
+  const d = getExportData();
+  if (!d.rows.length) { showToast("Aucun frais sur ce mois", true); return; }
+  const num = n => (n || 0).toFixed(2).replace(".", ",");
+  const cell = v => { const s = String(v == null ? "" : v); return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const line = arr => arr.map(cell).join(";");
+  const out = [];
+  out.push(line([`Note de frais — ${monthLabel(d.month)}`]));
+  out.push(line([`Client : ${d.client === "Tous" ? "Tous les clients" : d.client}`]));
+  out.push("");
+  out.push(line(["Date", "Client", "Type", "Moment", "Description", "Dépenses", "Recettes", "Marge", "Ticket"]));
+  d.groups.forEach(g => {
+    g.rows.forEach(f => out.push(line([
+      f.date.split("-").reverse().join("/"), f.client, f.libelle && f.libelle !== f.type ? f.libelle : f.type,
+      f.moment || "", f.description || "", num(f.montant), num(f.recettes), num((f.recettes || 0) - (f.montant || 0)),
+      (f.justificatifs || []).length ? "Oui" : "",
+    ])));
+    out.push(line(["", `Sous-total ${g.client}`, "", "", `${g.rows.length} frais`, num(g.dep), num(g.rec), num(g.marge), ""]));
+    out.push("");
+  });
+  out.push(line(["", "TOTAL", "", "", `${d.rows.length} frais`, num(d.dep), num(d.rec), num(d.marge), ""]));
+  const blob = new Blob(["﻿" + out.join("\r\n")], { type: "text/csv;charset=utf-8" });
+  downloadBlob(blob, exportFilename(d, "csv"));
+  showToast("📊 Export Excel téléchargé");
+}
+
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    if (document.querySelector(`script[src="${src}"]`)) return resolve();
+    const s = document.createElement("script");
+    s.src = src; s.onload = resolve; s.onerror = () => reject(new Error("Chargement impossible : " + src));
+    document.head.appendChild(s);
+  });
+}
+
+async function exportPDF() {
+  const d = getExportData();
+  if (!d.rows.length) { showToast("Aucun frais sur ce mois", true); return; }
+  showToast("⏳ Préparation du PDF...");
+  try {
+    await loadScript("https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js");
+    await loadScript("https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js");
+  } catch (e) {
+    showToast("PDF indisponible hors connexion — utilise l'export Excel", true);
+    return;
+  }
+  // jsPDF's built-in fonts lack the narrow spaces used by fr-FR number formatting
+  const eur = n => fmtEuro(n || 0).replace(/[  ]/g, " ");
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+  const orange = [232, 145, 58], green = [39, 174, 96], red = [192, 57, 43];
+  const signColor = n => (n >= 0 ? green : red);
+
+  doc.setFont("helvetica", "bold"); doc.setFontSize(18);
+  doc.text(`Note de frais — ${monthLabel(d.month)}`, 14, 20);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(110);
+  doc.text(`Client : ${d.client === "Tous" ? "Tous les clients" : d.client}   ·   ${d.rows.length} frais   ·   édité le ${new Date().toLocaleDateString("fr-FR")}`, 14, 27);
+  doc.setTextColor(0);
+
+  // Récapitulatif par client
+  doc.autoTable({
+    startY: 33,
+    head: [["Client", "Frais", "Dépenses", "Recettes", "Marge"]],
+    body: d.groups.map(g => [g.client, g.rows.length, eur(g.dep), eur(g.rec), eur(g.marge)]),
+    foot: [["TOTAL", d.rows.length, eur(d.dep), eur(d.rec), eur(d.marge)]],
+    theme: "grid",
+    headStyles: { fillColor: orange }, footStyles: { fillColor: [240, 236, 230], textColor: 20, fontStyle: "bold" },
+    styles: { fontSize: 9 },
+    columnStyles: { 1: { halign: "center" }, 2: { halign: "right" }, 3: { halign: "right" }, 4: { halign: "right" } },
+    didParseCell: data => {
+      if (data.column.index >= 2) data.cell.styles.halign = "right";
+      if (data.column.index === 1) data.cell.styles.halign = "center";
+      if (data.column.index === 4 && (data.section === "body" || data.section === "foot")) {
+        const v = data.section === "foot" ? d.marge : d.groups[data.row.index].marge;
+        data.cell.styles.textColor = signColor(v);
+      }
+    },
+  });
+
+  // Détail par client
+  d.groups.forEach(g => {
+    let y = doc.lastAutoTable.finalY + 10;
+    if (y > 260) { doc.addPage(); y = 20; }
+    doc.setFont("helvetica", "bold"); doc.setFontSize(12);
+    doc.text(g.client || "Sans client", 14, y);
+    doc.autoTable({
+      startY: y + 3,
+      head: [["Date", "Type", "Moment", "Description", "Dépenses", "Recettes", "Marge"]],
+      body: g.rows.map(f => [
+        f.date.split("-").reverse().join("/"),
+        f.libelle && f.libelle !== f.type ? f.libelle : f.type,
+        f.moment || "",
+        (f.description || "") + ((f.justificatifs || []).length ? " [ticket]" : ""),
+        f.montant ? eur(f.montant) : "",
+        f.recettes ? eur(f.recettes) : "",
+        eur((f.recettes || 0) - (f.montant || 0)),
+      ]),
+      foot: [["", "", "", `Sous-total (${g.rows.length})`, eur(g.dep), eur(g.rec), eur(g.marge)]],
+      theme: "striped",
+      headStyles: { fillColor: [91, 141, 239] }, footStyles: { fillColor: [240, 236, 230], textColor: 20, fontStyle: "bold" },
+      styles: { fontSize: 8, cellPadding: 1.6 },
+      columnStyles: { 0: { cellWidth: 20 }, 2: { cellWidth: 16 }, 4: { halign: "right", cellWidth: 22 }, 5: { halign: "right", cellWidth: 22 }, 6: { halign: "right", cellWidth: 22 } },
+      didParseCell: data => {
+        if (data.column.index >= 4) data.cell.styles.halign = "right";
+        if (data.column.index === 6 && data.section === "body") {
+          const f = g.rows[data.row.index];
+          data.cell.styles.textColor = signColor((f.recettes || 0) - (f.montant || 0));
+        }
+        if (data.column.index === 6 && data.section === "foot") data.cell.styles.textColor = signColor(g.marge);
+      },
+    });
+  });
+
+  const pages = doc.getNumberOfPages();
+  for (let i = 1; i <= pages; i++) {
+    doc.setPage(i); doc.setFontSize(8); doc.setTextColor(140);
+    doc.text(`Page ${i} / ${pages}`, 196, 290, { align: "right" });
+  }
+  doc.save(exportFilename(d, "pdf"));
+  showToast("📄 PDF téléchargé");
+}
+
 // ─── INIT ───
+document.getElementById("f-photo").addEventListener("change", onPhotoSelected);
 document.getElementById("f-date").value = new Date().toISOString().split("T")[0];
 populateClientSelect("f-client");
 buildTypeGrid();
