@@ -492,11 +492,16 @@ const DEFAULT_BASE_ID = "appmCNNaWXQithdvP";   // base « SFD »
 const DEFAULT_TABLE = "Table 1";
 let airtableConfig = JSON.parse(localStorage.getItem("_fa") || '{"apiKey":"","baseId":"","tableName":""}');
 if (!airtableConfig.baseId) airtableConfig.baseId = DEFAULT_BASE_ID;
-if (!airtableConfig.tableName) airtableConfig.tableName = DEFAULT_TABLE;
+if (!airtableConfig.tableName || /^table\s*1$/i.test(airtableConfig.tableName)) airtableConfig.tableName = DEFAULT_TABLE;
 // Nettoie ce que le clavier du téléphone ajoute (espaces, majuscule initiale, caractères invisibles)
 function cleanToken(v) {
   v = String(v || "").replace(/[\s\u200B-\u200D\uFEFF]/g, "");
   if (/^(Pat|PAT)[A-Za-z0-9]/.test(v)) v = "pat" + v.slice(3);
+  return v;
+}
+function cleanTable(v) {
+  v = String(v || "").replace(/[\u200B-\u200D\uFEFF]/g, "").trim();
+  if (!v || /^table\s*1$/i.test(v) || v === "tblhRpPnycgk1s00Q") return DEFAULT_TABLE;
   return v;
 }
 function cleanBaseId(v) {
@@ -622,7 +627,7 @@ async function pushToAirtable(record) {
 async function testAirtable() {
   const key = cleanToken(document.getElementById("at-key").value);
   const base = cleanBaseId(document.getElementById("at-base").value) || DEFAULT_BASE_ID;
-  const table = document.getElementById("at-table").value.trim() || DEFAULT_TABLE;
+  const table = cleanTable(document.getElementById("at-table").value);
   const result = document.getElementById("at-test-result");
 
   // ─── Validation des champs ───
@@ -660,7 +665,8 @@ async function testAirtable() {
         401: `<b>Token invalide ou expiré.</b><br>
               Vérifiez votre Personal Access Token sur <a href="https://airtable.com/create/tokens" target="_blank" style="color:var(--accent)">airtable.com/create/tokens</a>.<br>
               Le token doit avoir le scope <code>data.records:read</code> et <code>data.records:write</code>, et la base doit être autorisée.`,
-        403: `<b>Accès refusé.</b><br>
+        403: `<b>Accès refusé ou table introuvable.</b><br>
+              Vérifiez d'abord le nom de la table : <b>Table 1</b>, avec l'espace.<br>
               Votre token n'a pas les permissions sur cette base.<br>
               Allez dans vos <a href="https://airtable.com/create/tokens" target="_blank" style="color:var(--accent)">tokens</a> → éditez le token → ajoutez la base dans "Access".`,
         404: `<b>Table ou base introuvable.</b><br>
@@ -732,7 +738,7 @@ function renderSyncLog() {
 function saveAirtable() {
   airtableConfig.apiKey = cleanToken(document.getElementById("at-key").value);
   airtableConfig.baseId = cleanBaseId(document.getElementById("at-base").value) || DEFAULT_BASE_ID;
-  airtableConfig.tableName = document.getElementById("at-table").value.trim() || DEFAULT_TABLE;
+  airtableConfig.tableName = cleanTable(document.getElementById("at-table").value);
   document.getElementById("at-base").value = airtableConfig.baseId;
   document.getElementById("at-table").value = airtableConfig.tableName;
   save();
