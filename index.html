@@ -189,6 +189,13 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
 .alert-row span { flex: 1; }
 .alert-row button { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--text); font-size: 11px; font-weight: 600; }
 .alert-row button.ign { color: var(--text-muted); }
+/* Jours de déplacement */
+.travel-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.travel-table th { font-size: 10px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: .03em; text-align: right; padding: 0 4px 8px; }
+.travel-table th:first-child, .travel-table td:first-child { text-align: left; }
+.travel-table td { text-align: right; padding: 8px 4px; border-top: 1px solid var(--border); font-family: 'JetBrains Mono', monospace; }
+.travel-table tr.cur td { color: var(--accent); }
+.travel-table td b { font-size: 15px; }
 /* Sélecteur du top 10 */
 .top-switch { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: -4px 0 16px; }
 .top-switch button { padding: 8px 4px; border-radius: 10px; border: 1px solid var(--border); background: var(--input-bg); color: var(--text-muted); font-size: 12px; font-weight: 700; }
@@ -1711,6 +1718,7 @@ function renderStats() {
     ${topMode === "rec" ? renderTop10(topRec, "rec", "🏆 Top 10 clients", "bleu", "bleu")
       : topMode === "dep" ? renderTop10(topDep, "dep", "🏆 Top 10 clients", "rouge", "rouge")
       : renderTop10(topMarge, "marge", "🏆 Top 10 clients", "vert", "rouge")}
+    ${renderTravelDays(fc)}
     ${renderMonthly(fc)}
     ${renderMissions(filtered)}
   `;
@@ -1739,6 +1747,54 @@ function topSwitchHtml() {
   const opts = [["marge", "Marge", "var(--success)"], ["rec", "Recettes", "#5B8DEF"], ["dep", "Dépenses", "var(--danger)"]];
   return `<div class="top-switch">${opts.map(([k, l, c]) =>
     `<button type="button" class="${k === topMode ? "active" : ""}" style="${k === topMode ? `color:${c};border-color:${c}` : ""}" onclick="setTopMode('${k}')">${l}</button>`).join("")}</div>`;
+}
+
+// ─── JOURS DE DÉPLACEMENT, déduits des forfaits repas ───
+// Forfait midi = parti le matin (demi-journée du matin) ; forfait soir = parti l'après-midi (demi-journée d'après-midi) ;
+// journée = les deux. Un soir suivi d'un forfait le lendemain = une nuit sur place ; sinon retour le soir même.
+function travelHalves(rows) {
+  const days = {};   // date → { M: bool, S: bool }
+  rows.filter(f => f.type === "Forfait repas" && f.date).forEach(f => {
+    const d = days[f.date] = days[f.date] || { M: false, S: false };
+    const m = f.moment || ((f.recettes || 0) >= 40 ? "Journée" : "");
+    if (m === "Journée") { d.M = true; d.S = true; }
+    else if (m === "Midi") d.M = true;
+    else if (m === "Soir") d.S = true;
+    else if (!d.M) d.M = true; else d.S = true;   // ancien forfait sans moment : une demi-journée
+  });
+  return days;
+}
+function travelByYear(rows) {
+  const days = travelHalves(rows);
+  const years = {};
+  const nextDay = iso => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + 1); return isoLocal(d); };
+  Object.entries(days).forEach(([date, h]) => {
+    const y = date.slice(0, 4);
+    const Y = years[y] = years[y] || { halves: 0, full: 0, morning: 0, afternoon: 0, nights: 0 };
+    const n = (h.M ? 1 : 0) + (h.S ? 1 : 0);
+    Y.halves += n;
+    if (n === 2) Y.full++; else if (h.M) Y.morning++; else if (h.S) Y.afternoon++;
+    if (h.S && days[nextDay(date)]) Y.nights++;
+  });
+  return years;
+}
+function renderTravelDays(fc) {
+  const rows = fc === "Tous" ? frais : frais.filter(f => f.client === fc);
+  const years = travelByYear(rows);
+  const list = Object.entries(years).sort((a, b) => b[0].localeCompare(a[0]));
+  if (!list.length) return "";
+  const fmtDays = h => (h / 2).toLocaleString("fr-FR", { maximumFractionDigits: 1 });
+  const cur = String(new Date().getFullYear());
+  return `<div class="chart-box">
+    <div class="chart-title">🗓️ Jours de déplacement par année</div>
+    <div class="photo-info" style="margin:-6px 0 12px">D'après tes forfaits repas : midi = demi-journée du matin, soir = demi-journée d'après-midi.</div>
+    <table class="travel-table">
+      <thead><tr><th>Année</th><th>Jours</th><th>Journées<br>entières</th><th>Demi-<br>journées</th><th>Nuits sur<br>place</th></tr></thead>
+      <tbody>${list.map(([y, Y]) => `<tr${y === cur ? ' class="cur"' : ""}>
+        <td>${y}</td><td><b>${fmtDays(Y.halves)}</b></td><td>${Y.full}</td><td>${Y.morning + Y.afternoon}</td><td>${Y.nights}</td>
+      </tr>`).join("")}</tbody>
+    </table>
+  </div>`;
 }
 
 // ─── MARGE PAR MOIS (12 derniers mois, indépendant de la période choisie) ───
