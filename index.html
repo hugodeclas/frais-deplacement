@@ -4,6 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Frais de Déplacement — Gestion</title>
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#E8913A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Frais">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,500;0,9..40,700;0,9..40,800;1,9..40,400&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
 :root {
@@ -34,7 +41,7 @@ button:active { transform: scale(.97); }
 
 /* Layout */
 .header { display: flex; align-items: center; justify-content: space-between; padding: 18px 28px; border-bottom: 1px solid var(--border); background: var(--card); }
-.header-logo { width: 40px; height: 40px; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #E8913A, #D47B20); font-size: 20px; }
+.header-logo { width: 42px; height: 42px; border-radius: 11px; flex-shrink: 0; box-shadow: 0 4px 14px rgba(232,145,58,.35); }
 .header-left { display: flex; align-items: center; gap: 14px; }
 .header-title { font-weight: 800; font-size: 17px; letter-spacing: -0.3px; }
 .header-sub { font-size: 11px; color: var(--text-muted); font-weight: 500; }
@@ -202,7 +209,13 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
   .top-nb { width: 22px; }
   .chart-box { padding: 18px 14px; }
   .bar-label { font-size: 8px; }
-  .header { padding: 14px 16px; }
+  .header { padding: 12px 14px; gap: 8px; }
+  .header-sub { display: none; }
+  .header-title { font-size: 15px; }
+  .header-left { gap: 10px; min-width: 0; }
+  .header-actions { gap: 6px; }
+  .icon-btn { width: 34px; height: 34px; font-size: 15px; }
+  .airtable-status { font-size: 10px; padding: 4px 8px; }
   main { padding: 20px 16px 40px; }
   .tabs { padding: 10px 16px 0; overflow-x: auto; }
 }
@@ -213,7 +226,7 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
 <!-- HEADER -->
 <header class="header">
   <div class="header-left">
-    <div class="header-logo">💼</div>
+    <img class="header-logo" src="logo.svg" alt="Frais de Déplacement">
     <div>
       <div class="header-title">Frais de Déplacement</div>
       <div class="header-sub">Forfait repas : 21,40 € midi/soir · 42,80 € journée</div>
