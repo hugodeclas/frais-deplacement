@@ -196,6 +196,22 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
 .travel-table td { text-align: right; padding: 8px 4px; border-top: 1px solid var(--border); font-family: 'JetBrains Mono', monospace; }
 .travel-table tr.cur td { color: var(--accent); }
 .travel-table td b { font-size: 15px; }
+/* Synthèse statistiques */
+.synth-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--text-muted); }
+.synth-value { font-size: 34px; font-weight: 800; letter-spacing: -.02em; margin: 2px 0 6px; }
+.synth-line { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--text-muted); margin-bottom: 16px; }
+.synth-line b { font-family: 'JetBrains Mono', monospace; }
+.mini-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mini { padding: 12px; border-radius: 12px; background: var(--input-bg); border: 1px solid var(--border); min-width: 0; }
+.mini-l { font-size: 10px; font-weight: 600; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-v { font-size: 19px; font-weight: 800; margin: 4px 0 2px; }
+.mini-s { font-size: 10px; color: var(--text-muted); line-height: 1.35; }
+.hbar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 12px; }
+.hbar-name { width: 118px; flex-shrink: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hbar-track { flex: 1; height: 16px; background: var(--border); border-radius: 6px; overflow: hidden; }
+.hbar-val { width: 74px; text-align: right; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--danger); font-weight: 700; }
+.hbar-val small { display: block; font-size: 9px; color: var(--text-muted); font-weight: 500; }
+.more-btn { width: 100%; margin-top: 10px; padding: 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--input-bg); color: var(--text); font-size: 12px; font-weight: 600; }
 /* Sélecteur du top 10 */
 .top-switch { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: -4px 0 16px; }
 .top-switch button { padding: 8px 4px; border-radius: 10px; border: 1px solid var(--border); background: var(--input-bg); color: var(--text-muted); font-size: 12px; font-weight: 700; }
@@ -411,10 +427,10 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
 <!-- ═══ STATISTIQUES ═══ -->
 <section id="tab-stats" class="tab-content">
   <div class="filters" style="margin-bottom:16px;flex-wrap:wrap">
-    <select id="s-filter-client" class="input" style="width:auto;min-width:180px" onchange="renderStats()">
+    <select id="s-filter-client" class="input" style="flex:1 1 140px;min-width:0" onchange="renderStats()">
       <option value="Tous">Tous les clients</option>
     </select>
-    <select id="s-filter-period" class="input" style="width:auto;min-width:180px" onchange="renderStats()">
+    <select id="s-filter-period" class="input" style="flex:1 1 140px;min-width:0" onchange="renderStats()">
       <option value="all">Toute la période</option>
       <option value="thisWeek">Cette semaine</option>
       <option value="lastWeek">La semaine dernière</option>
@@ -431,7 +447,7 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
       <span style="color:var(--text-muted);font-size:13px">→</span>
       <input type="date" id="s-date-to" class="input" style="width:auto" onchange="renderStats()">
     </div>
-    <div class="filter-summary" id="s-summary"></div>
+    <div class="filter-summary" id="s-summary" style="flex-basis:100%;text-align:left;font-size:11px"></div>
   </div>
   <div id="stats-content"></div>
 </section>
@@ -1672,55 +1688,39 @@ function renderStats() {
 
   const el = document.getElementById("stats-content");
   el.innerHTML = `
-    <div class="stat-cards">
-      <div class="stat-card"><div class="blob" style="background:#E8913A"></div>
-        <div class="card-label">Repas au forfait</div><div class="card-value">${nbRepas}</div>
-        <div class="card-sub">${nbRepasPayes} repas payé${nbRepasPayes > 1 ? "s" : ""}</div></div>
-      <div class="stat-card"><div class="blob" style="background:#E06060"></div>
-        <div class="card-label">Dépenses repas</div><div class="card-value">${fmtEuro(totalDepRepas)}</div></div>
-      <div class="stat-card"><div class="blob" style="background:#5B8DEF"></div>
-        <div class="card-label">Recettes repas</div><div class="card-value">${fmtEuro(totalRecRepas)}</div>
-        <div class="card-sub">Forfaits perçus</div></div>
-      <div class="stat-card"><div class="blob" style="background:${margeRepas >= 0 ? '#2ECC71' : '#E06060'}"></div>
-        <div class="card-label">Marge repas</div><div class="card-value">${fmtEuro(margeRepas)}</div>
-        <div class="card-sub">${margeRepas >= 0 ? "Économie réalisée" : "Dépassement"}</div></div>
-    </div>
-    ${kmRows.length ? `<div class="stat-cards" style="margin-top:14px">
-      <div class="stat-card"><div class="blob" style="background:#1ABC9C"></div>
-        <div class="card-label">Frais kilométriques</div><div class="card-value">${fmtEuro(totalRecKm)}</div>
-        <div class="card-sub">${totalKm.toLocaleString("fr-FR")} km · ${kmRows.length} trajet${kmRows.length > 1 ? "s" : ""}</div></div>
-    </div>` : ""}
-    <div class="stat-cards" style="margin-top:14px">
-      <div class="stat-card"><div class="blob" style="background:var(--danger)"></div>
-        <div class="card-label">Total dépenses</div><div class="card-value">${fmtEuro(totalDep)}</div>
-        <div class="card-sub">${filtered.length} frais enregistrés</div></div>
-      <div class="stat-card"><div class="blob" style="background:var(--success)"></div>
-        <div class="card-label">Total recettes</div><div class="card-value">${fmtEuro(totalRec)}</div>
-        <div class="card-sub">Forfaits + remboursements</div></div>
-      <div class="stat-card"><div class="blob" style="background:${soldeGlobal >= 0 ? '#2ECC71' : '#E06060'}"></div>
-        <div class="card-label">Solde global</div><div class="card-value" style="color:${soldeGlobal >= 0 ? 'var(--success)' : 'var(--danger)'}">${fmtEuro(soldeGlobal)}</div>
-        <div class="card-sub">${soldeGlobal >= 0 ? "Bénéfice net" : "Perte nette"}</div></div>
-    </div>
-    <div class="chart-box">
-      <div class="chart-title">Dépenses par type</div>
-      <div class="bar-chart">
-        ${DEPENSE_TYPES.map(t => {
-          const { color } = TYPES[t];
-          const v = parType[t] || 0;
-          const h = maxType > 0 ? (v / maxType) * 100 : 0;
-          return `<div class="bar-col">
-            <div class="bar-track"><span class="bar-val">${v > 0 ? fmtEuro(Math.round(v)).replace(/,00/, "") : ""}</span><div class="bar-fill" style="height:${Math.max(h, 2)}%;background:linear-gradient(180deg, ${gradientColor("rouge", 1 - v / maxType)}, ${gradientColor("rouge", Math.min(1, 1.25 - v / maxType))})"></div></div>
-            <span class="bar-label">${t.split(" ")[0]}</span>
-          </div>`;
-        }).join("")}
-      </div>
-    </div>
+    ${(() => {
+      const halves = Object.values(travelHalves(filtered)).reduce((n, h) => n + (h.M ? 1 : 0) + (h.S ? 1 : 0), 0);
+      const sign = v => (v >= 0 ? "+" : "") + fmtEuro(v);
+      const col = v => v >= 0 ? "var(--success)" : "var(--danger)";
+      return `<div class="chart-box synth">
+        <div class="synth-label">Marge${periodInfo ? "" : " totale"}</div>
+        <div class="synth-value" style="color:${col(soldeGlobal)}">${sign(soldeGlobal)}</div>
+        <div class="synth-line"><span>Recettes <b style="color:var(--success)">${fmtEuro(totalRec)}</b></span><span>Dépenses <b style="color:var(--danger)">${fmtEuro(totalDep)}</b></span></div>
+        <div class="mini-grid">
+          <div class="mini"><div class="mini-l">🍽️ Marge repas</div><div class="mini-v" style="color:${col(margeRepas)}">${sign(margeRepas)}</div><div class="mini-s">${fmtEuro(totalRecRepas)} perçus − ${fmtEuro(totalDepRepas)} payés</div></div>
+          <div class="mini"><div class="mini-l">🧾 Repas au forfait</div><div class="mini-v">${nbRepas}</div><div class="mini-s">${nbRepasPayes} repas payé${nbRepasPayes > 1 ? "s" : ""}</div></div>
+          <div class="mini"><div class="mini-l">🗓️ Jours de déplacement</div><div class="mini-v">${(halves / 2).toLocaleString("fr-FR", { maximumFractionDigits: 1 })}</div><div class="mini-s">d'après les forfaits</div></div>
+          <div class="mini"><div class="mini-l">🚗 Frais kilométriques</div><div class="mini-v">${fmtEuro(totalRecKm)}</div><div class="mini-s">${totalKm ? totalKm.toLocaleString("fr-FR") + " km · " : ""}${kmRows.length} trajet${kmRows.length > 1 ? "s" : ""}</div></div>
+        </div>
+      </div>`;
+    })()}
+    ${(() => {
+      const types = DEPENSE_TYPES.map(t => [t, parType[t] || 0]).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+      if (!types.length) return "";
+      const max = types[0][1];
+      return `<div class="chart-box">
+        <div class="chart-title">Dépenses par type</div>
+        ${types.map(([t, v]) => `<div class="hbar">
+          <div class="hbar-name">${TYPES[t].icon} ${t}</div>
+          <div class="hbar-track"><div style="height:100%;width:${Math.max(v / max * 100, 2)}%;${barStyle("rouge", 1 - v / max)};border-radius:6px"></div></div>
+          <div class="hbar-val">${fmtEuro(v)}<small>${Math.round(v / totalDep * 100)} %</small></div>
+        </div>`).join("")}
+      </div>`;
+    })()}
     ${topMode === "rec" ? renderTop10(topRec, "rec", "🏆 Top 10 clients", "bleu", "bleu")
       : topMode === "dep" ? renderTop10(topDep, "dep", "🏆 Top 10 clients", "rouge", "rouge")
       : renderTop10(topMarge, "marge", "🏆 Top 10 clients", "vert", "rouge")}
-    ${renderTravelDays(fc)}
-    ${renderMonthly(fc)}
-    ${renderMissions(filtered)}
+    ${renderAnalysis(fc, filtered)}
   `;
 }
 
@@ -1797,6 +1797,35 @@ function renderTravelDays(fc) {
   </div>`;
 }
 
+// ─── ANALYSE : un seul bloc à onglets (mois / déplacements / années) ───
+let anaMode = localStorage.getItem("_fana") || "mois";
+let missionsAll = false;
+function setAnaMode(m) { anaMode = m; localStorage.setItem("_fana", m); renderStats(); }
+function toggleMissions() { missionsAll = !missionsAll; renderStats(); }
+function bareBox(html) {
+  // retire le cadre et le titre d'un bloc pour l'intégrer dans le bloc Analyse
+  return (html || "").replace(/^\s*<div class="chart-box">\s*<div class="chart-title">[\s\S]*?<\/div>/, "").replace(/<\/div>\s*$/, "");
+}
+function renderAnalysis(fc, filtered) {
+  const tabs = [["mois", "📈 Mois"], ["trajets", "🧳 Trajets"], ["annees", "🗓️ Années"]];
+  let body = "";
+  if (anaMode === "trajets") {
+    const all = buildMissions(filtered);
+    body = bareBox(renderMissions(filtered, missionsAll ? 100 : 5)) +
+      (all.length > 5 ? `<button class="more-btn" onclick="toggleMissions()">${missionsAll ? "Afficher moins" : `Voir les ${Math.min(all.length, 100)} déplacements`}</button>` : "");
+    if (!all.length) body = `<div class="photo-info">Aucun déplacement sur cette période.</div>`;
+  } else if (anaMode === "annees") {
+    body = bareBox(renderTravelDays(fc)) || `<div class="photo-info">Aucun forfait repas enregistré.</div>`;
+  } else {
+    body = bareBox(renderMonthly(fc));
+  }
+  return `<div class="chart-box">
+    <div class="chart-title">🔎 Analyse</div>
+    <div class="top-switch">${tabs.map(([k, l]) => `<button type="button" class="${k === anaMode ? "active" : ""}" style="${k === anaMode ? "color:var(--accent);border-color:var(--accent)" : ""}" onclick="setAnaMode('${k}')">${l}</button>`).join("")}</div>
+    ${body}
+  </div>`;
+}
+
 // ─── MARGE PAR MOIS (12 derniers mois, indépendant de la période choisie) ───
 function renderMonthly(fc) {
   const now = new Date(); const months = [];
@@ -1847,12 +1876,12 @@ function buildMissions(rows) {
   missions.forEach(m => m.marge = m.rec - m.dep);
   return missions.sort((a, b) => b.to.localeCompare(a.to));
 }
-function renderMissions(rows) {
-  const missions = buildMissions(rows).slice(0, 15);
+function renderMissions(rows, limit) {
+  const missions = buildMissions(rows).slice(0, limit || 15);
   if (!missions.length) return "";
   const d = x => new Date(x + "T00:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "2-digit" });
   return `<div class="chart-box">
-    <div class="chart-title">🧳 Marge par déplacement <span style="font-weight:500;color:var(--text-muted);font-size:11px">(15 derniers)</span></div>
+    <div class="chart-title">🧳 Marge par déplacement</div>
     ${missions.map(m => `<div class="mission">
       <div class="mission-head"><span>${esc(m.client)}</span><span style="color:${m.marge >= 0 ? "var(--success)" : "var(--danger)"}">${m.marge >= 0 ? "+" : ""}${fmtEuro(m.marge)}</span></div>
       <div class="mission-sub">${m.from === m.to ? d(m.from) : `${d(m.from)} → ${d(m.to)}`} · ${m.days.size} jour${m.days.size > 1 ? "s" : ""} · recettes ${fmtEuro(m.rec)} · dépenses ${fmtEuro(m.dep)}</div>
