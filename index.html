@@ -174,6 +174,36 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
 .forfait-clear { padding: 6px 10px; font-size: 14px; color: var(--text-muted); }
 .forfait-clear:hover { color: var(--danger); border-color: var(--danger); }
 
+/* Journée type */
+.btn-day { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px; margin-bottom: 18px; border-radius: 14px; border: 1px dashed var(--accent); background: rgba(232,145,58,.08); color: var(--accent); font-weight: 700; font-size: 14px; }
+.btn-day small { font-weight: 500; font-size: 11px; color: var(--text-muted); }
+.day-choices { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.day-choices button { padding: 10px 4px; border-radius: 10px; border: 1px solid var(--border); background: var(--input-bg); color: var(--text-muted); font-size: 11px; font-weight: 600; }
+.day-choices button.active { border-color: var(--success); color: var(--success); background: rgba(46,204,113,.1); }
+.day-preview { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: var(--input-bg); font-size: 13px; line-height: 1.6; }
+/* Alertes forfaits oubliés */
+.alert-box { margin-top: 20px; padding: 14px 16px; border-radius: 14px; border: 1px solid #F2C74466; background: rgba(242,199,68,.08); }
+.alert-box h4 { font-size: 13px; color: #F2C744; margin: 0 0 8px; }
+.alert-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 12px; border-top: 1px solid var(--border); }
+.alert-row:first-of-type { border-top: none; }
+.alert-row span { flex: 1; }
+.alert-row button { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--text); font-size: 11px; font-weight: 600; }
+.alert-row button.ign { color: var(--text-muted); }
+/* Graphique mensuel */
+.month-chart { display: flex; gap: 4px; height: 190px; }
+.mc-col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; }
+.mc-pos, .mc-neg { flex: 1; width: 100%; display: flex; flex-direction: column; align-items: center; }
+.mc-pos { justify-content: flex-end; border-bottom: 1px solid var(--border); }
+.mc-neg { justify-content: flex-start; }
+.mc-bar { width: 70%; border-radius: 4px; }
+.mc-val { font-size: 8px; color: var(--text-muted); white-space: nowrap; padding: 1px 0; }
+.mc-label { font-size: 9px; color: var(--text-muted); margin-top: 2px; }
+/* Missions */
+.mission { padding: 12px 0; border-top: 1px solid var(--border); font-size: 13px; }
+.mission:first-of-type { border-top: none; }
+.mission-head { display: flex; justify-content: space-between; gap: 8px; font-weight: 700; }
+.mission-sub { font-size: 11px; color: var(--text-muted); margin-top: 3px; }
+
 /* Dépense / Recette toggle */
 .kind-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .kind-btn { padding: 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--card); color: var(--text-muted); font-size: 15px; font-weight: 700; }
@@ -240,6 +270,7 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
   </div>
   <div class="header-actions">
     <span id="airtable-badge" class="airtable-status at-off">⚡ Non configuré</span>
+    <button id="pending-badge" class="airtable-status" style="display:none;background:rgba(242,199,68,.15);color:#F2C744;border:1px solid #F2C74466" onclick="syncPending(false)" title="Envoyer maintenant">⏳</button>
     <button class="icon-btn" onclick="loadFromAirtable()" id="sync-btn" title="Synchroniser depuis Airtable">🔄</button>
     <button class="icon-btn" onclick="openModal('modal-airtable')" title="Configuration Airtable">⚙️</button>
     <button class="icon-btn" onclick="toggleTheme()" id="theme-btn" title="Changer de thème">☀️</button>
@@ -258,8 +289,9 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
 
 <!-- ═══ SAISIE ═══ -->
 <section id="tab-saisie" class="tab-content active">
+  <button type="button" class="btn-day" onclick="openDayModal()">⚡ Journée chez le client <small>forfait + km en un geste</small></button>
   <div id="edit-banner" class="edit-banner">
-    <span>✏️ Modification d'un frais</span>
+    <span id="edit-banner-text">✏️ Modification d'un frais</span>
     <button type="button" onclick="cancelEdit()">Annuler</button>
   </div>
   <div class="grid-2">
@@ -350,6 +382,7 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
 
   <button class="btn-primary" id="submit-btn" onclick="submitFrais()">Enregistrer le frais</button>
 
+  <div id="missing-alerts"></div>
   <div id="quick-stats" class="stat-cards" style="margin-top:20px"></div>
 </section>
 
@@ -407,6 +440,34 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
     <div class="modal-actions">
       <button class="btn-cancel" onclick="closeModal('modal-client')">Annuler</button>
       <button class="btn-confirm" onclick="addClientFromModal()">Ajouter</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL : Journée type -->
+<div id="modal-day" class="modal-overlay" style="display:none" onclick="closeModal('modal-day')">
+  <div class="modal modal-md" onclick="event.stopPropagation()">
+    <h3>⚡ Journée chez le client</h3>
+    <p class="desc">Crée d'un coup le forfait repas et les frais kilométriques aller-retour.</p>
+    <div class="grid-2">
+      <div><label class="label">Date</label><input type="date" id="d-date" class="input"></div>
+      <div><label class="label">Client</label><select id="d-client" class="input" onchange="dayClientChanged()"></select></div>
+    </div>
+    <label class="label" style="margin-top:16px">Forfait repas</label>
+    <div class="day-choices" id="d-forfait">
+      <button type="button" data-v="">Aucun</button>
+      <button type="button" data-v="Midi">🌞 Midi 21,40€</button>
+      <button type="button" data-v="Soir">🌙 Soir 21,40€</button>
+      <button type="button" data-v="Journée">📅 Journée 42,80€</button>
+    </div>
+    <div class="grid-2" style="margin-top:16px">
+      <div><label class="label">Km aller-retour</label><input type="number" id="d-km" class="input input-mono" inputmode="numeric" min="0" placeholder="0" oninput="dayPreview()"></div>
+      <div><label class="label">Taux (€ / km)</label><input type="number" id="d-rate" class="input input-mono" inputmode="decimal" step="0.001" min="0" placeholder="0,000" oninput="dayPreview()"></div>
+    </div>
+    <div id="d-preview" class="day-preview"></div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeModal('modal-day')">Annuler</button>
+      <button class="btn-confirm" id="d-save" onclick="saveDay()">Enregistrer</button>
     </div>
   </div>
 </div>
@@ -508,6 +569,7 @@ const DEFAULT_CLIENTS = ["INJA Paris", "INJS Paris", "INJS Metz", "Mairie de Roa
 let clients = JSON.parse(localStorage.getItem("_fc") || "null") || [...DEFAULT_CLIENTS];
 let clientCreated = JSON.parse(localStorage.getItem("_fcm") || "{}");   // nom → date d'ajout dans l'appli
 let clientSort = localStorage.getItem("_fcs") || "alpha";
+let pendingDeletes = JSON.parse(localStorage.getItem("_fdel") || "[]");   // ids Airtable à supprimer au retour du réseau
 let clientSearch = "";
 let frais = JSON.parse(localStorage.getItem("_ff") || "[]");
 const DEFAULT_BASE_ID = "appmCNNaWXQithdvP";   // base « SFD »
@@ -541,10 +603,20 @@ let selectedRecType = "Forfait repas";
 let legacyRecette = null;           // old rows holding both a meal expense and its forfait
 
 function save() {
-  localStorage.setItem("_fc", JSON.stringify(clients));
-  localStorage.setItem("_fcm", JSON.stringify(clientCreated));
-  localStorage.setItem("_ff", JSON.stringify(frais));
-  localStorage.setItem("_fa", JSON.stringify(airtableConfig));
+  try {
+    localStorage.setItem("_fc", JSON.stringify(clients));
+    localStorage.setItem("_fcm", JSON.stringify(clientCreated));
+    localStorage.setItem("_fa", JSON.stringify(airtableConfig));
+    localStorage.setItem("_fdel", JSON.stringify(pendingDeletes));
+    localStorage.setItem("_ff", JSON.stringify(frais));
+  } catch (e) {
+    // Mémoire du navigateur pleine : on sacrifie d'abord les photos en attente
+    let dropped = 0;
+    frais.forEach(f => { if (f.pendingPhoto) { delete f.pendingPhoto; dropped++; } });
+    try { localStorage.setItem("_ff", JSON.stringify(frais)); } catch (_) {}
+    if (dropped) showToast("Mémoire du téléphone pleine : photo(s) en attente non conservée(s)", true);
+  }
+  updatePendingBadge();
 }
 
 function fmtEuro(n) { return n.toLocaleString("fr-FR", { style: "currency", currency: "EUR" }); }
@@ -642,7 +714,6 @@ async function pushToAirtable(record) {
   } catch (e) {
     const msg = (e && e.message) ? e.message : "Impossible de joindre Airtable";
     addSyncLog("❌ Réseau : " + msg, true);
-    showToast("Erreur réseau Airtable — ouvrez le fichier dans votre navigateur", true);
     return null;
   }
 }
@@ -803,7 +874,7 @@ function addClientFromModal() {
   if (!clients.includes(name)) {
     clients.push(name);
     clients.sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base" }));
-    clientCreated[name] = new Date().toISOString().slice(0, 10);
+    clientCreated[name] = isoLocal(new Date());
     save();
     if (document.getElementById("tab-clients").classList.contains("active")) renderClients();
   }
@@ -1122,7 +1193,10 @@ async function createFrais(form) {
     if (photo) photoMsg = (await uploadPhoto(entry, photo)) ? " + photo" : " (photo non envoyée)";
     showToast((entryKind === "recette" ? "✅ Recette" : "✅ Dépense") + " enregistrée + synchronisée Airtable" + photoMsg, photoMsg.includes("non"));
   } else if (airtableReady()) {
-    showToast("Frais enregistré localement (erreur Airtable)" + (photo ? ", photo non envoyée" : ""), true);
+    entry.pending = "create";
+    if (photo) entry.pendingPhoto = { base64: photo.base64, contentType: photo.contentType };
+    save();
+    showToast("📴 Enregistré sur le téléphone — envoi automatique dès que le réseau revient");
   } else {
     showToast(photo ? "Frais enregistré (photo non envoyée : Airtable non configuré)" : "Frais enregistré !", !!photo);
   }
@@ -1149,16 +1223,17 @@ async function updateFrais(form) {
   if (airtableReady()) {
     if (isAirtableId(recordId)) {
       const r = await patchAirtable(recordId, buildAirtableFields(entry, true));
-      if (r.ok) msg += " + Airtable"; else { msg = "Modifié localement, erreur Airtable : " + r.error; isErr = true; }
+      if (r.ok) { msg += " + Airtable"; delete entry.pending; save(); }
+      else { entry.pending = "update"; save(); msg = "📴 Modifié sur le téléphone — envoi automatique au retour du réseau"; }
     } else {
       // Never reached Airtable before: send it now as a new record
       const created = await pushToAirtable(buildAirtableFields(entry, false));
-      if (created && created.id) { entry.id = created.id; entry.airtableId = created.id; save(); msg += " + envoyé à Airtable"; }
-      else { msg = "Modifié localement (erreur Airtable)"; isErr = true; }
+      if (created && created.id) { entry.id = created.id; entry.airtableId = created.id; delete entry.pending; save(); msg += " + envoyé à Airtable"; }
+      else { entry.pending = "create"; save(); msg = "📴 Modifié sur le téléphone — envoi automatique au retour du réseau"; }
     }
     if (photo) {
-      if (await uploadPhoto(entry, photo)) msg += " + photo";
-      else { msg += " (photo non envoyée)"; isErr = true; }
+      if (!entry.pending && await uploadPhoto(entry, photo)) msg += " + photo";
+      else { entry.pendingPhoto = { base64: photo.base64, contentType: photo.contentType }; save(); msg += " (photo en attente)"; }
     }
   } else if (photo) {
     msg += " (photo non envoyée : Airtable non configuré)"; isErr = true;
@@ -1218,6 +1293,7 @@ function startEdit(id) {
   clearPhoto();
 
   document.getElementById("edit-banner").style.display = "flex";
+  document.getElementById("edit-banner-text").textContent = "✏️ Modification d'un frais";
   updateSubmitLabel();
   switchTab("saisie", document.querySelectorAll(".tab-btn")[0]);
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1248,6 +1324,7 @@ function resetForm() {
 
 // ─── QUICK STATS ───
 function renderQuickStats() {
+  renderMissingAlerts();
   const el = document.getElementById("quick-stats");
   if (frais.length === 0) { el.innerHTML = ""; return; }
   const today = document.getElementById("f-date").value;
@@ -1337,6 +1414,7 @@ function renderHistorique() {
         <div class="hi-meta">
           <span>${fmtDate(f.date)}</span><span>·</span><span>${esc(f.client)}</span>
           <span>·</span><span style="color:${t.color};font-weight:600;font-size:11px">${esc(f.type)}</span>
+          ${f.pending || f.pendingPhoto ? `<span>·</span><span style="color:#F2C744;font-weight:600">⏳ en attente d'envoi</span>` : ""}
           ${f.km > 0 ? `<span>·</span><span>${f.km} km</span>` : ""}
           ${f.description ? `<span>·</span><span style="font-style:italic">${esc(f.description)}</span>` : ""}
           ${photoLinks ? `<span>·</span>${photoLinks}` : ""}
@@ -1348,6 +1426,7 @@ function renderHistorique() {
       </div>
       <div class="hi-actions">
         <button class="btn-edit" onclick="startEdit('${esc(f.id)}')" title="Modifier">✏️</button>
+        <button class="btn-edit" onclick="duplicateFrais('${esc(f.id)}')" title="Dupliquer">⧉</button>
         <button class="btn-delete" onclick="deleteFrais('${esc(f.id)}')" title="Supprimer">✕</button>
       </div>
     </div>`;
@@ -1376,7 +1455,7 @@ async function deleteFrais(id) {
         method: "DELETE",
         headers: { "Authorization": "Bearer " + airtableConfig.apiKey },
       });
-      if (res.ok) {
+      if (res.ok || res.status === 404) {
         showToast("✅ Supprimé localement + Airtable");
       } else {
         let errMsg = `HTTP ${res.status}`;
@@ -1384,7 +1463,8 @@ async function deleteFrais(id) {
         showToast("Supprimé localement, erreur Airtable : " + errMsg, true);
       }
     } catch (e) {
-      showToast("Supprimé localement, erreur réseau Airtable", true);
+      pendingDeletes.push(recordId); save();
+      showToast("📴 Supprimé sur le téléphone — suppression Airtable au retour du réseau");
     }
   } else {
     showToast("Frais supprimé");
@@ -1554,21 +1634,6 @@ function renderStats() {
   const topRec = Object.entries(clientData).filter(([_,d]) => d.rec > 0).sort((a,b) => b[1].rec - a[1].rec).slice(0,10);
   const topMarge = Object.entries(clientData).filter(([_,d]) => d.marge !== 0).sort((a,b) => b[1].marge - a[1].marge).slice(0,10);
 
-  // Dégradés : la barre la plus forte est la plus foncée, les suivantes s'éclaircissent
-  const PALETTES = {
-    rouge: ["#B71C1C", "#FF8A80"],
-    bleu:  ["#0D47A1", "#82B1FF"],
-    vert:  ["#1B5E20", "#69F0AE"],
-  };
-  function gradientColor(name, t) { // t = 0 (plus fort) → 1 (plus faible)
-    const [a, b] = PALETTES[name].map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
-    const c = a.map((v, i) => Math.round(v + (b[i] - v) * Math.min(1, Math.max(0, t))));
-    return `rgb(${c.join(",")})`;
-  }
-  function barStyle(name, t) {
-    const c = gradientColor(name, t);
-    return `background:linear-gradient(90deg, ${c}, ${gradientColor(name, Math.min(1, t + 0.25))})`;
-  }
 
   function renderTop10(list, valueKey, title, palPositive, palNegative) {
     if (list.length === 0) return "";
@@ -1641,7 +1706,88 @@ function renderStats() {
     ${renderTop10(topMarge, "marge", "🏆 Top 10 clients — Marge (recettes − dépenses)", "vert", "rouge")}
     ${renderTop10(topRec, "rec", "💰 Top 10 clients — Recettes", "bleu", "bleu")}
     ${renderTop10(topDep, "dep", "📊 Top 10 clients — Dépenses", "rouge", "rouge")}
+    ${renderMonthly(fc)}
+    ${renderMissions(filtered)}
   `;
+}
+
+// Dégradés : la barre la plus forte est la plus foncée, les suivantes s'éclaircissent
+const PALETTES = {
+  rouge: ["#B71C1C", "#FF8A80"],
+  bleu:  ["#0D47A1", "#82B1FF"],
+  vert:  ["#1B5E20", "#69F0AE"],
+};
+function gradientColor(name, t) { // t = 0 (plus fort) → 1 (plus faible)
+  const [a, b] = PALETTES[name].map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
+  const c = a.map((v, i) => Math.round(v + (b[i] - v) * Math.min(1, Math.max(0, t))));
+  return `rgb(${c.join(",")})`;
+}
+function barStyle(name, t) {
+  const c = gradientColor(name, t);
+  return `background:linear-gradient(90deg, ${c}, ${gradientColor(name, Math.min(1, t + 0.25))})`;
+}
+
+// ─── MARGE PAR MOIS (12 derniers mois, indépendant de la période choisie) ───
+function renderMonthly(fc) {
+  const now = new Date(); const months = [];
+  for (let i = 11; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+  }
+  const data = months.map(m => {
+    const rows = frais.filter(f => f.date && f.date.startsWith(m) && (fc === "Tous" || f.client === fc));
+    const dep = rows.reduce((s, f) => s + (f.montant || 0), 0), rec = rows.reduce((s, f) => s + (f.recettes || 0), 0);
+    return { m, dep, rec, marge: rec - dep };
+  });
+  const max = Math.max(1, ...data.map(d => Math.abs(d.marge)));
+  const total = data.reduce((s, d) => s + d.marge, 0);
+  const negShare = data.some(d => d.marge < 0) ? Math.max(0.2, Math.min(0.5, Math.max(...data.map(d => -d.marge)) / (max + Math.max(...data.map(d => -d.marge))))) : 0;
+  const label = m => new Date(m + "-01T00:00:00").toLocaleDateString("fr-FR", { month: "short" }).replace(".", "");
+  return `<div class="chart-box">
+    <div class="chart-title">📈 Marge par mois — 12 derniers mois <span style="float:right;font-weight:700;color:${total >= 0 ? "var(--success)" : "var(--danger)"}">${fmtEuro(total)}</span></div>
+    <div class="month-chart">
+      ${data.map(d => {
+        const h = Math.round(Math.abs(d.marge) / max * 100);
+        const pal = d.marge >= 0 ? "vert" : "rouge";
+        const t = 1 - Math.abs(d.marge) / max;
+        return `<div class="mc-col" title="${label(d.m)} : marge ${fmtEuro(d.marge)} (recettes ${fmtEuro(d.rec)}, dépenses ${fmtEuro(d.dep)})">
+          <div class="mc-pos" style="flex:${1 - negShare}">${d.marge > 0 ? `<span class="mc-val">${Math.round(d.marge)}</span><div class="mc-bar" style="height:${Math.max(h, 2)}%;background:${gradientColor(pal, t)}"></div>` : ""}</div>
+          <div class="mc-neg" style="flex:${negShare}">${d.marge < 0 ? `<div class="mc-bar" style="height:${Math.max(h, 2)}%;background:${gradientColor(pal, t)}"></div><span class="mc-val">${Math.round(d.marge)}</span>` : ""}</div>
+          <div class="mc-label">${label(d.m)}</div>
+        </div>`;
+      }).join("")}
+    </div>
+  </div>`;
+}
+
+// ─── MARGE PAR DÉPLACEMENT : jours rapprochés chez un même client ───
+function buildMissions(rows) {
+  const byClient = {};
+  rows.filter(f => f.client && f.date).forEach(f => (byClient[f.client] = byClient[f.client] || []).push(f));
+  const missions = [];
+  Object.entries(byClient).forEach(([client, list]) => {
+    list.sort((a, b) => a.date.localeCompare(b.date));
+    let cur = null;
+    list.forEach(f => {
+      const gap = cur ? (new Date(f.date) - new Date(cur.to)) / 86400000 : 99;
+      if (!cur || gap > 3) { cur = { client, from: f.date, to: f.date, days: new Set(), dep: 0, rec: 0, n: 0 }; missions.push(cur); }
+      cur.to = f.date; cur.days.add(f.date); cur.dep += f.montant || 0; cur.rec += f.recettes || 0; cur.n++;
+    });
+  });
+  missions.forEach(m => m.marge = m.rec - m.dep);
+  return missions.sort((a, b) => b.to.localeCompare(a.to));
+}
+function renderMissions(rows) {
+  const missions = buildMissions(rows).slice(0, 15);
+  if (!missions.length) return "";
+  const d = x => new Date(x + "T00:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "2-digit" });
+  return `<div class="chart-box">
+    <div class="chart-title">🧳 Marge par déplacement <span style="font-weight:500;color:var(--text-muted);font-size:11px">(15 derniers)</span></div>
+    ${missions.map(m => `<div class="mission">
+      <div class="mission-head"><span>${esc(m.client)}</span><span style="color:${m.marge >= 0 ? "var(--success)" : "var(--danger)"}">${m.marge >= 0 ? "+" : ""}${fmtEuro(m.marge)}</span></div>
+      <div class="mission-sub">${m.from === m.to ? d(m.from) : `${d(m.from)} → ${d(m.to)}`} · ${m.days.size} jour${m.days.size > 1 ? "s" : ""} · recettes ${fmtEuro(m.rec)} · dépenses ${fmtEuro(m.dep)}</div>
+    </div>`).join("")}
+  </div>`;
 }
 
 // ─── CLIENTS ───
@@ -1796,6 +1942,186 @@ function deleteClient(idx) {
   showToast(`Client « ${name} » supprimé`);
 }
 
+// ─── AJOUT SANS FORMULAIRE (journée type) ───
+async function addEntry(form) {
+  const entry = { id: genId(), ...form };
+  frais.unshift(entry);
+  save();
+  if (!airtableReady()) return "local";
+  const res = await pushToAirtable(buildAirtableFields(entry, false));
+  if (res && res.id) { entry.id = res.id; entry.airtableId = res.id; save(); return "sent"; }
+  entry.pending = "create"; save(); return "queued";
+}
+
+// ─── JOURNÉE TYPE ───
+const FORFAITS = { "Midi": 21.40, "Soir": 21.40, "Journée": 42.80 };
+let dayForfait = "Journée";
+function kmPerClient() { try { return JSON.parse(localStorage.getItem("_fkm") || "{}"); } catch (_) { return {}; } }
+function lastKmFor(client) {
+  const saved = kmPerClient()[client];
+  if (saved) return saved;
+  const last = frais.filter(f => f.client === client && f.km > 0).sort((a, b) => b.date.localeCompare(a.date))[0];
+  return last ? last.km : "";
+}
+function openDayModal() {
+  document.getElementById("d-date").value = document.getElementById("f-date").value || isoLocal(new Date());
+  const sel = document.getElementById("d-client");
+  sel.innerHTML = [...clients].sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base" })).map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+  sel.value = document.getElementById("f-client").value || lastUsedClient();
+  document.getElementById("d-rate").value = localStorage.getItem("_kmrate") || "";
+  dayClientChanged();
+  setDayForfait("Journée");
+  openModal("modal-day");
+}
+function dayClientChanged() { document.getElementById("d-km").value = lastKmFor(document.getElementById("d-client").value); dayPreview(); }
+function setDayForfait(v) {
+  dayForfait = v;
+  document.querySelectorAll("#d-forfait button").forEach(b => b.classList.toggle("active", b.dataset.v === v));
+  dayPreview();
+}
+function dayAmounts() {
+  const km = parseFloat(document.getElementById("d-km").value) || 0;
+  const rate = parseFloat(document.getElementById("d-rate").value) || 0;
+  return { km, rate, kmAmount: Math.round(km * rate * 100) / 100, forfait: FORFAITS[dayForfait] || 0 };
+}
+function dayPreview() {
+  const a = dayAmounts(); const lines = [];
+  if (a.forfait) lines.push(`🍽️ Forfait repas (${dayForfait}) : <b>${fmtEuro(a.forfait)}</b>`);
+  if (a.km > 0 && a.rate > 0) lines.push(`🚗 ${a.km} km × ${String(a.rate).replace(".", ",")} € : <b>${fmtEuro(a.kmAmount)}</b>`);
+  else if (a.km > 0) lines.push(`🚗 ${a.km} km — indique le taux pour calculer le montant`);
+  document.getElementById("d-preview").innerHTML = lines.length
+    ? lines.join("<br>") + `<br>Total recettes : <b style="color:var(--success)">${fmtEuro(a.forfait + (a.rate ? a.kmAmount : 0))}</b>`
+    : "Choisis un forfait et/ou des kilomètres.";
+}
+async function saveDay() {
+  const date = document.getElementById("d-date").value, client = document.getElementById("d-client").value;
+  const a = dayAmounts();
+  if (!date || !client) { showToast("Indique la date et le client", true); return; }
+  if (!a.forfait && !(a.km > 0 && a.rate > 0)) { showToast("Rien à enregistrer : choisis un forfait ou des km avec un taux", true); return; }
+  const btn = document.getElementById("d-save"); btn.disabled = true; btn.textContent = "⏳";
+  const results = [];
+  if (a.forfait) results.push(await addEntry({ date, client, type: "Forfait repas", montant: 0, recettes: a.forfait, moment: dayForfait, km: 0, description: "" }));
+  if (a.km > 0 && a.rate > 0) {
+    results.push(await addEntry({ date, client, type: "Frais kilométriques", montant: 0, recettes: a.kmAmount, moment: "", km: a.km, description: "Aller-retour" }));
+    const kmMap = kmPerClient(); kmMap[client] = a.km; localStorage.setItem("_fkm", JSON.stringify(kmMap));
+    localStorage.setItem("_kmrate", String(a.rate));
+  }
+  rememberClient(client);
+  btn.disabled = false; btn.textContent = "Enregistrer";
+  closeModal("modal-day");
+  populateClientSelect("f-client"); document.getElementById("f-client").value = client;
+  renderQuickStats();
+  const queued = results.includes("queued");
+  showToast(queued ? `📴 ${results.length} ligne(s) gardée(s) sur le téléphone, envoi au retour du réseau` : `✅ Journée enregistrée : ${results.length} ligne${results.length > 1 ? "s" : ""}${results.includes("sent") ? " + Airtable" : ""}`);
+}
+
+// ─── DUPLIQUER UN FRAIS ───
+function duplicateFrais(id) {
+  startEdit(id);
+  editingId = null;
+  legacyRecette = null;
+  document.getElementById("legacy-info").style.display = "none";
+  document.getElementById("f-date").value = isoLocal(new Date());
+  document.getElementById("edit-banner-text").textContent = "⧉ Copie d'un frais — vérifie la date puis enregistre";
+  clearPhoto();
+  document.getElementById("photo-info").textContent = "";
+  updateSubmitLabel();
+}
+
+// ─── FORFAITS PEUT-ÊTRE OUBLIÉS ───
+function ignoredAlerts() { try { return JSON.parse(localStorage.getItem("_fign") || "[]"); } catch (_) { return []; } }
+function findMissingForfaits() {
+  const today = isoLocal(new Date());
+  const from = new Date(); from.setDate(from.getDate() - 60); const fromIso = isoLocal(from);
+  const ign = new Set(ignoredAlerts());
+  const days = {};
+  frais.forEach(f => {
+    if (!f.date || f.date >= today || f.date < fromIso || !f.client) return;
+    const k = f.date + "|" + f.client;
+    const d = days[k] = days[k] || { date: f.date, client: f.client, meal: 0, forfait: false };
+    if (f.type === "Repas / Boissons" && (f.montant || 0) > 0) d.meal += f.montant;
+    if (f.type === "Forfait repas" || (f.recettes > 0 && /^repas/i.test(f.type))) d.forfait = true;
+  });
+  return Object.values(days).filter(d => d.meal > 0 && !d.forfait && !ign.has(d.date + "|" + d.client))
+    .sort((a, b) => b.date.localeCompare(a.date));
+}
+function renderMissingAlerts() {
+  const el = document.getElementById("missing-alerts");
+  if (!el) return;
+  const list = findMissingForfaits();
+  if (!list.length) { el.innerHTML = ""; return; }
+  el.innerHTML = `<div class="alert-box">
+    <h4>⚠️ ${list.length} forfait${list.length > 1 ? "s" : ""} peut-être oublié${list.length > 1 ? "s" : ""}</h4>
+    ${list.slice(0, 5).map(d => `<div class="alert-row">
+      <span>${fmtDate(d.date)} · <b>${esc(d.client)}</b> · repas payé ${fmtEuro(d.meal)}</span>
+      <button onclick="addForfaitFor('${d.date}', ${clients.indexOf(d.client)})">+ Forfait</button>
+      <button class="ign" onclick="ignoreAlert('${d.date}', ${clients.indexOf(d.client)})" title="Ce jour-là, pas de forfait">Ignorer</button>
+    </div>`).join("")}
+    ${list.length > 5 ? `<div class="alert-row"><span style="color:var(--text-muted)">… et ${list.length - 5} autre(s) plus ancien(s)</span></div>` : ""}
+  </div>`;
+}
+function addForfaitFor(date, idx) {
+  const client = clients[idx];
+  if (editingId) cancelEdit();
+  setKind("recette"); setRecType("Forfait repas");
+  document.getElementById("f-date").value = date;
+  if (client) document.getElementById("f-client").value = client;
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  showToast("Choisis Midi, Soir ou Journée puis enregistre");
+}
+function ignoreAlert(date, idx) {
+  const list = ignoredAlerts(); list.push(date + "|" + clients[idx]);
+  localStorage.setItem("_fign", JSON.stringify(list.slice(-300)));
+  renderMissingAlerts();
+}
+
+// ─── FILE D'ATTENTE HORS RÉSEAU ───
+let syncing = false;
+function pendingCount() { return frais.filter(f => f.pending || f.pendingPhoto).length + pendingDeletes.length; }
+
+function updatePendingBadge() {
+  const el = document.getElementById("pending-badge");
+  if (!el) return;
+  const n = pendingCount();
+  el.style.display = n ? "inline-flex" : "none";
+  el.textContent = `⏳ ${n}`;
+  el.title = `${n} élément${n > 1 ? "s" : ""} en attente d'envoi vers Airtable — toucher pour réessayer`;
+}
+
+async function syncPending(silent) {
+  if (syncing || !airtableReady() || !pendingCount()) return;
+  syncing = true;
+  let sent = 0, failed = 0;
+  try {
+    for (const entry of frais.filter(f => f.pending === "create")) {
+      const res = await pushToAirtable(buildAirtableFields(entry, false));
+      if (res && res.id) { entry.id = res.id; entry.airtableId = res.id; delete entry.pending; sent++; save(); }
+      else { failed++; break; }   // toujours pas de réseau : inutile d'insister
+    }
+    if (!failed) for (const entry of frais.filter(f => f.pending === "update")) {
+      const r = await patchAirtable(entry.airtableId || entry.id, buildAirtableFields(entry, true));
+      if (r.ok) { delete entry.pending; sent++; save(); } else { failed++; break; }
+    }
+    if (!failed) for (const entry of frais.filter(f => f.pendingPhoto && !f.pending)) {
+      if (await uploadPhoto(entry, entry.pendingPhoto)) { delete entry.pendingPhoto; sent++; save(); } else { failed++; break; }
+    }
+    if (!failed) for (const id of [...pendingDeletes]) {
+      try {
+        const url = `https://api.airtable.com/v0/${airtableConfig.baseId}/${encodeURIComponent(airtableConfig.tableName)}/${id}`;
+        const res = await fetch(url, { method: "DELETE", headers: { "Authorization": "Bearer " + airtableConfig.apiKey } });
+        if (res.ok || res.status === 404) { pendingDeletes = pendingDeletes.filter(x => x !== id); sent++; save(); }
+        else { failed++; break; }
+      } catch (_) { failed++; break; }
+    }
+  } finally { syncing = false; }
+  if (sent && !silent) showToast(`✅ ${sent} élément${sent > 1 ? "s" : ""} en attente envoyé${sent > 1 ? "s" : ""} à Airtable`);
+  if (sent && !failed && document.getElementById("tab-historique").classList.contains("active")) renderHistorique();
+  updatePendingBadge();
+}
+
+window.addEventListener("online", () => setTimeout(() => syncPending(false), 1500));
+setInterval(() => { if (navigator.onLine !== false) syncPending(false); }, 60000);
+
 // ─── LOAD FROM AIRTABLE ───
 async function loadFromAirtable() {
   if (!airtableConfig.apiKey || !airtableConfig.baseId || !airtableConfig.tableName) {
@@ -1806,6 +2132,7 @@ async function loadFromAirtable() {
   syncBtn.textContent = "⏳";
   syncBtn.style.pointerEvents = "none";
   showToast("Chargement depuis Airtable...");
+  await syncPending(true);
 
   let allRecords = [];
   let offset = null;
@@ -1873,8 +2200,13 @@ async function loadFromAirtable() {
     // Sort by date descending
     airtableFrais.sort((a, b) => b.date.localeCompare(a.date));
 
-    // Replace local frais with Airtable data
-    frais = airtableFrais;
+    // Garder ce qui n'a pas encore pu partir (saisi ou modifié sans réseau)
+    const stillPending = frais.filter(f => f.pending);
+    const pendingIds = new Set(stillPending.map(f => f.airtableId || f.id));
+    frais = airtableFrais
+      .filter(f => !pendingDeletes.includes(f.id) && !pendingIds.has(f.id))
+      .concat(stillPending)
+      .sort((a, b) => b.date.localeCompare(a.date));
     save();
 
     // Extract unique clients from Airtable
@@ -2091,7 +2423,12 @@ async function exportPDF() {
 
 // ─── INIT ───
 document.getElementById("f-photo").addEventListener("change", onPhotoSelected);
-document.getElementById("f-date").value = new Date().toISOString().split("T")[0];
+setTimeout(updatePendingBadge, 0);
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+document.querySelectorAll("#d-forfait button").forEach(b => b.addEventListener("click", () => setDayForfait(b.dataset.v)));
+document.getElementById("f-date").value = isoLocal(new Date());
 populateClientSelect("f-client");
 buildTypeGrid();
 setRecType("Forfait repas");
