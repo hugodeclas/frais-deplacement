@@ -61,6 +61,9 @@ button:active { transform: scale(.97); }
   .tabs { padding: 8px 6px 0; gap: 2px; }
   .tab-btn { flex: 1 1 0; min-width: 0; padding: 7px 1px; font-size: 10.5px; line-height: 1.35; white-space: normal; word-spacing: 100vw; }
   .tab-badge { position: absolute; top: 2px; right: 2px; margin: 0; }
+  #tab-historique .filters { gap: 8px; }
+  #tab-historique .filters select { flex: 1 1 calc(50% - 4px); min-width: 0; font-size: 13px; padding-left: 10px; padding-right: 6px; }
+  #tab-historique .filters .btn-export { flex: 1 1 100%; }
 }
 .verif-filters { display: flex; gap: 8px; margin-bottom: 12px; }
 .verif-help { font-size: 12px; color: var(--text-muted); margin: 0 0 10px; line-height: 1.4; }
@@ -109,6 +112,7 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
 /* History list */
 .filters { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
 .filters select { width: auto; min-width: 160px; }
+.pay-chip { display: inline-block; padding: 1px 6px; margin-right: 3px; border-radius: 6px; background: var(--input-bg); border: 1px solid var(--border); font-size: 10.5px; font-weight: 600; white-space: nowrap; }
 .pt-btn { margin-top: 4px; padding: 2px 7px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--text-muted); font-size: 10.5px; font-weight: 600; white-space: nowrap; }
 .pt-btn.on { color: var(--success); border-color: var(--success); background: rgba(52,199,89,.08); }
 .filter-summary { flex: 1; text-align: right; font-size: 13px; color: var(--text-muted); align-self: center; }
@@ -380,6 +384,10 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
       <input type="number" step="0.01" min="0" inputmode="decimal" id="f-montant" class="input input-mono" placeholder="0,00">
       <div id="legacy-info" class="photo-info" style="display:none;margin-top:6px"></div>
     </div>
+    <div style="margin-top:20px">
+      <label class="label">Payé avec <span style="text-transform:none;font-weight:400;opacity:.7">(plusieurs choix possibles)</span></label>
+      <div class="day-choices" id="pay-choices"></div>
+    </div>
   </div>
 
   <!-- Recette -->
@@ -445,8 +453,15 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
   <div class="filters">
     <select id="h-filter-client" class="input" onchange="renderHistorique()"></select>
     <select id="h-filter-type" class="input" onchange="renderHistorique()"></select>
+    <select id="h-filter-pay" class="input" onchange="renderHistorique()">
+      <option value="Tous">Tous les paiements</option>
+      <option value="CB perso">💳 CB perso</option>
+      <option value="Amex">🟦 Amex</option>
+      <option value="Titres-resto">🍽️ Titres-resto</option>
+      <option value="Autre">💶 Autre / inconnu</option>
+    </select>
     <select id="h-filter-pointe" class="input" onchange="renderHistorique()">
-      <option value="Tous">Pointées et non pointées</option>
+      <option value="Tous">Pointage : tous</option>
       <option value="non">⚪ Dépenses non pointées</option>
       <option value="oui">✅ Dépenses pointées</option>
     </select>
@@ -1101,7 +1116,9 @@ function buildAirtableFields(entry, forUpdate) {
     fields["Recettes"] = entry.recettes > 0 ? entry.recettes : null;
     fields["Moment"] = entry.moment || "";
     fields["Kilomètres"] = entry.km > 0 ? entry.km : null;
+    fields["Paiement"] = entry.montant > 0 && entry.paiement && entry.paiement.length ? entry.paiement : [];
   } else {
+    if (entry.montant > 0 && entry.paiement && entry.paiement.length) fields["Paiement"] = entry.paiement;
     if (entry.recettes > 0) fields["Recettes"] = entry.recettes;
     if (entry.moment) fields["Moment"] = entry.moment;
     if (entry.km > 0) fields["Kilomètres"] = entry.km;
@@ -1229,6 +1246,32 @@ async function uploadPhoto(entry, photo) {
 // ─── SUBMIT (création ou modification) ───
 let editingId = null;
 
+// ─── MOYEN DE PAIEMENT ───
+const PAY_OPTS = [
+  { v: "CB perso", icon: "💳", short: "CB" },
+  { v: "Amex", icon: "🟦", short: "Amex" },
+  { v: "Titres-resto", icon: "🍽️", short: "Titres-resto" },
+  { v: "Autre", icon: "💶", short: "Autre" },
+];
+function defaultPay() { try { const v = JSON.parse(localStorage.getItem("_fpay") || "null"); if (Array.isArray(v) && v.length) return v; } catch (_) {} return ["CB perso"]; }
+let payMethods = defaultPay();
+function renderPayChoices() {
+  const el = document.getElementById("pay-choices");
+  if (!el) return;
+  el.innerHTML = PAY_OPTS.map(o => `<button type="button" data-v="${o.v}" class="${payMethods.includes(o.v) ? "active" : ""}" onclick="togglePay('${o.v}')">${o.icon} ${o.short}</button>`).join("");
+}
+function togglePay(v) {
+  if (payMethods.includes(v)) { if (payMethods.length > 1) payMethods = payMethods.filter(x => x !== v); }
+  else payMethods = v === "Autre" ? ["Autre"] : [...payMethods.filter(x => x !== "Autre"), v];
+  payMethods.sort((a, b) => PAY_OPTS.findIndex(o => o.v === a) - PAY_OPTS.findIndex(o => o.v === b));
+  renderPayChoices();
+}
+function setPay(list) { payMethods = Array.isArray(list) && list.length ? [...list] : defaultPay(); renderPayChoices(); }
+function payBadge(list) {
+  if (!list || !list.length) return "";
+  return list.map(v => { const o = PAY_OPTS.find(x => x.v === v) || { icon: "💶", short: v }; return `<span class="pay-chip">${o.icon} ${esc(o.short)}</span>`; }).join("");
+}
+
 function readForm() {
   const base = {
     date: document.getElementById("f-date").value,
@@ -1247,7 +1290,7 @@ function readForm() {
     montant: parseFloat(document.getElementById("f-montant").value) || 0,
     recettes: legacyRecette ? legacyRecette.recettes : 0,
     moment: legacyRecette ? legacyRecette.moment : (selectedType === "Repas / Boissons" ? mealMoment : ""),
-    km: 0 };
+    km: 0, paiement: [...payMethods] };
 }
 
 async function submitFrais() {
@@ -1270,6 +1313,7 @@ async function submitFrais() {
 
 async function createFrais(form) {
   rememberClient(form.client);
+  if (form.paiement && form.paiement.length) localStorage.setItem("_fpay", JSON.stringify(form.paiement));
   const entry = { id: genId(), ...form };
   frais.unshift(entry);
   save();
@@ -1304,6 +1348,7 @@ async function updateFrais(form) {
 
   const oldType = entry.type;
   rememberClient(form.client);
+  if (form.paiement && form.paiement.length) localStorage.setItem("_fpay", JSON.stringify(form.paiement));
   Object.assign(entry, form);
   // Keep a custom Libellé from Airtable only while the type is unchanged
   if (entry.libelle && (form.type !== oldType || entry.libelle === oldType)) entry.libelle = "";
@@ -1375,6 +1420,7 @@ function startEdit(id) {
     buildTypeGrid();
     document.getElementById("f-montant").value = entry.montant > 0 ? entry.montant : "";
     setMealMoment(entry.type === "Repas / Boissons" ? (entry.moment || "") : guessMealMoment());
+    setPay(entry.paiement);
     if (entry.recettes > 0) {
       // Ancienne ligne qui mélange le repas et son forfait : on garde le forfait tel quel
       legacyRecette = { recettes: entry.recettes, moment: entry.moment || "" };
@@ -1472,9 +1518,11 @@ function renderHistorique() {
   const fc = document.getElementById("h-filter-client").value;
   const ft = document.getElementById("h-filter-type").value;
   const fp = document.getElementById("h-filter-pointe").value;
+  const fpay = document.getElementById("h-filter-pay").value;
   const filtered = frais.filter(f =>
     (fc === "Tous" || f.client === fc) && (ft === "Tous" || f.type === ft) &&
-    (fp === "Tous" || ((f.montant || 0) > 0 && (fp === "oui" ? !!f.pointe : !f.pointe)))
+    (fp === "Tous" || ((f.montant || 0) > 0 && (fp === "oui" ? !!f.pointe : !f.pointe))) &&
+    (fpay === "Tous" || ((f.montant || 0) > 0 && (fpay === "Autre" ? (!f.paiement || !f.paiement.length || f.paiement.includes("Autre")) : (f.paiement || []).includes(fpay))))
   );
   const totalDep = filtered.reduce((s, f) => s + (f.montant || 0), 0);
   const totalRec = filtered.reduce((s, f) => s + (f.recettes || 0), 0);
@@ -1506,6 +1554,7 @@ function renderHistorique() {
           <span>·</span><span style="color:${t.color};font-weight:600;font-size:11px">${esc(f.type)}</span>
           ${f.pending || f.pendingPhoto ? `<span>·</span><span style="color:#F2C744;font-weight:600">⏳ en attente d'envoi</span>` : ""}
           ${f.km > 0 ? `<span>·</span><span>${f.km} km</span>` : ""}
+          ${f.montant > 0 && f.paiement && f.paiement.length ? `<span>·</span>${payBadge(f.paiement)}` : ""}
           ${f.description ? `<span>·</span><span style="font-style:italic">${esc(f.description)}</span>` : ""}
           ${photoLinks ? `<span>·</span>${photoLinks}` : ""}
         </div>
@@ -2471,6 +2520,7 @@ async function loadFromAirtable() {
         km: parseFloat(km) || 0,
         justificatifs: Array.isArray(justif) ? justif.map(a => ({ url: a.url, name: a.filename })) : [],
         pointe: !!(r.fields && r.fields["Pointé"]),
+        paiement: Array.isArray(r.fields && r.fields["Paiement"]) ? r.fields["Paiement"].map(x => typeof x === "string" ? x : x.name) : [],
       };
     }).filter(f => f.date);
 
@@ -2605,17 +2655,17 @@ function exportCSV() {
   out.push(line([`Note de frais — ${periodLabel(d.month)}`]));
   out.push(line([`Client : ${d.client === "Tous" ? "Tous les clients" : d.client}`]));
   out.push("");
-  out.push(line(["Date", "Client", "Type", "Moment", "Description", "Dépenses", "Recettes", "Marge", "Ticket"]));
+  out.push(line(["Date", "Client", "Type", "Moment", "Paiement", "Description", "Dépenses", "Recettes", "Marge", "Ticket"]));
   d.groups.forEach(g => {
     g.rows.forEach(f => out.push(line([
       f.date.split("-").reverse().join("/"), f.client, f.libelle && f.libelle !== f.type ? f.libelle : f.type,
-      f.moment || "", [f.km > 0 ? f.km + " km" : "", f.description || ""].filter(Boolean).join(" · "), num(f.montant), num(f.recettes), num((f.recettes || 0) - (f.montant || 0)),
+      f.moment || "", f.montant > 0 ? (f.paiement || []).join(" + ") : "", [f.km > 0 ? f.km + " km" : "", f.description || ""].filter(Boolean).join(" · "), num(f.montant), num(f.recettes), num((f.recettes || 0) - (f.montant || 0)),
       (f.justificatifs || []).length ? "Oui" : "",
     ])));
-    out.push(line(["", `Sous-total ${g.client}`, "", "", `${g.rows.length} frais`, num(g.dep), num(g.rec), num(g.marge), ""]));
+    out.push(line(["", `Sous-total ${g.client}`, "", "", "", `${g.rows.length} frais`, num(g.dep), num(g.rec), num(g.marge), ""]));
     out.push("");
   });
-  out.push(line(["", "TOTAL", "", "", `${d.rows.length} frais`, num(d.dep), num(d.rec), num(d.marge), ""]));
+  out.push(line(["", "TOTAL", "", "", "", `${d.rows.length} frais`, num(d.dep), num(d.rec), num(d.marge), ""]));
   const blob = new Blob(["﻿" + out.join("\r\n")], { type: "text/csv;charset=utf-8" });
   downloadBlob(blob, exportFilename(d, "csv"));
   showToast("📊 Export Excel téléchargé");
@@ -2725,6 +2775,7 @@ if ("serviceWorker" in navigator && (location.protocol === "https:" || location.
 }
 document.querySelectorAll("#d-forfait button").forEach(b => b.addEventListener("click", () => setDayForfait(b.dataset.v)));
 document.querySelectorAll("#meal-choices button").forEach(b => b.addEventListener("click", () => setMealMoment(b.dataset.v)));
+renderPayChoices();
 setMealMoment(mealMoment);
 document.getElementById("f-date").value = isoLocal(new Date());
 populateClientSelect("f-client");
