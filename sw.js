@@ -1,6 +1,6 @@
 // Frais de Déplacement — permet d'ouvrir l'appli sans réseau.
 // Stratégie « réseau d'abord » : en ligne on a toujours la dernière version, hors ligne la copie gardée.
-const CACHE = "frais-v5";
+const CACHE = "frais-v6";
 const SHELL = ["./", "./index.html", "./logo.svg", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png", "./manifest.webmanifest"];
 
 self.addEventListener("install", e => {

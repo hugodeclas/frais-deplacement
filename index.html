@@ -376,7 +376,7 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
         <button type="button" data-v="Petit-déjeuner">🥐 Petit-déj</button>
         <button type="button" data-v="Midi">🌞 Midi</button>
         <button type="button" data-v="Soir">🌙 Soir</button>
-        <button type="button" data-v="">☕ Autre</button>
+        <button type="button" data-v="Autre">🍪 En-cas</button>
       </div>
     </div>
     <div style="margin-top:20px">
@@ -701,7 +701,8 @@ let entryKind = "depense";          // "depense" | "recette"
 let selectedRecType = "Forfait repas";
 let legacyRecette = null;
 let mealMoment = guessMealMoment();
-function guessMealMoment() { const h = new Date().getHours(); return h < 10 ? "Petit-déjeuner" : h < 16 ? "Midi" : "Soir"; }
+function guessMealMoment() { const h = new Date().getHours(); return h < 10 ? "Petit-déjeuner" : h < 15 ? "Midi" : h < 18 ? "Autre" : "Soir"; }
+const momentLabel = m => m === "Autre" ? "En-cas" : m;
 function setMealMoment(v) {
   mealMoment = v;
   document.querySelectorAll("#meal-choices button").forEach(b => b.classList.toggle("active", b.dataset.v === v));
@@ -1548,7 +1549,7 @@ function renderHistorique() {
     return `<div class="history-item">
       <div class="hi-icon" style="background:${t.color}18">${t.icon}</div>
       <div class="hi-body">
-        <div class="hi-type">${esc(label)}${f.moment ? ` <span style="font-size:11px;color:var(--text-muted)">(${esc(f.moment)})</span>` : ""}</div>
+        <div class="hi-type">${esc(label)}${f.moment ? ` <span style="font-size:11px;color:var(--text-muted)">(${esc(momentLabel(f.moment))})</span>` : ""}</div>
         <div class="hi-meta">
           <span>${fmtDate(f.date)}</span><span>·</span><span>${esc(f.client)}</span>
           <span>·</span><span style="color:${t.color};font-weight:600;font-size:11px">${esc(f.type)}</span>
@@ -2305,7 +2306,7 @@ function buildChecks(fromIso) {
     if (!d.forfaits.length) return;
     const need = [];
     d.forfaits.forEach(f => forfaitSlots(f).forEach(sl => need.push({ slot: sl, client: f.client })));
-    const pool = d.meals.filter(m => m.moment !== "Petit-déjeuner").map(m => m.moment === "Midi" || m.moment === "Soir" ? m.moment : "");
+    const pool = d.meals.filter(m => m.moment !== "Petit-déjeuner" && m.moment !== "Autre").map(m => m.moment === "Midi" || m.moment === "Soir" ? m.moment : "");
     const missing = [];
     need.forEach(n => {
       let i = n.slot === "Repas" ? -1 : pool.indexOf(n.slot);
@@ -2659,7 +2660,7 @@ function exportCSV() {
   d.groups.forEach(g => {
     g.rows.forEach(f => out.push(line([
       f.date.split("-").reverse().join("/"), f.client, f.libelle && f.libelle !== f.type ? f.libelle : f.type,
-      f.moment || "", f.montant > 0 ? (f.paiement || []).join(" + ") : "", [f.km > 0 ? f.km + " km" : "", f.description || ""].filter(Boolean).join(" · "), num(f.montant), num(f.recettes), num((f.recettes || 0) - (f.montant || 0)),
+      momentLabel(f.moment || ""), f.montant > 0 ? (f.paiement || []).join(" + ") : "", [f.km > 0 ? f.km + " km" : "", f.description || ""].filter(Boolean).join(" · "), num(f.montant), num(f.recettes), num((f.recettes || 0) - (f.montant || 0)),
       (f.justificatifs || []).length ? "Oui" : "",
     ])));
     out.push(line(["", `Sous-total ${g.client}`, "", "", "", `${g.rows.length} frais`, num(g.dep), num(g.rec), num(g.marge), ""]));
@@ -2732,28 +2733,29 @@ async function exportPDF() {
     doc.text(g.client || "Sans client", 14, y);
     doc.autoTable({
       startY: y + 3,
-      head: [["Date", "Type", "Moment", "Description", "Dépenses", "Recettes", "Marge"]],
+      head: [["Date", "Type", "Moment", "Paiement", "Description", "Dépenses", "Recettes", "Marge"]],
       body: g.rows.map(f => [
         f.date.split("-").reverse().join("/"),
         f.libelle && f.libelle !== f.type ? f.libelle : f.type,
-        f.moment || "",
+        momentLabel(f.moment || ""),
+        f.montant > 0 ? (f.paiement || []).join(" + ") : "",
         [f.km > 0 ? f.km + " km" : "", f.description || ""].filter(Boolean).join(" - ") + ((f.justificatifs || []).length ? " [ticket]" : ""),
         f.montant ? eur(f.montant) : "",
         f.recettes ? eur(f.recettes) : "",
         eur((f.recettes || 0) - (f.montant || 0)),
       ]),
-      foot: [["", "", "", `Sous-total (${g.rows.length})`, eur(g.dep), eur(g.rec), eur(g.marge)]],
+      foot: [["", "", "", "", `Sous-total (${g.rows.length})`, eur(g.dep), eur(g.rec), eur(g.marge)]],
       theme: "striped",
       headStyles: { fillColor: [91, 141, 239] }, footStyles: { fillColor: [240, 236, 230], textColor: 20, fontStyle: "bold" },
       styles: { fontSize: 8, cellPadding: 1.6 },
-      columnStyles: { 0: { cellWidth: 20 }, 2: { cellWidth: 16 }, 4: { halign: "right", cellWidth: 22 }, 5: { halign: "right", cellWidth: 22 }, 6: { halign: "right", cellWidth: 22 } },
+      columnStyles: { 0: { cellWidth: 18 }, 2: { cellWidth: 15 }, 3: { cellWidth: 22 }, 5: { halign: "right", cellWidth: 20 }, 6: { halign: "right", cellWidth: 20 }, 7: { halign: "right", cellWidth: 20 } },
       didParseCell: data => {
-        if (data.column.index >= 4) data.cell.styles.halign = "right";
-        if (data.column.index === 6 && data.section === "body") {
+        if (data.column.index >= 5) data.cell.styles.halign = "right";
+        if (data.column.index === 7 && data.section === "body") {
           const f = g.rows[data.row.index];
           data.cell.styles.textColor = signColor((f.recettes || 0) - (f.montant || 0));
         }
-        if (data.column.index === 6 && data.section === "foot") data.cell.styles.textColor = signColor(g.marge);
+        if (data.column.index === 7 && data.section === "foot") data.cell.styles.textColor = signColor(g.marge);
       },
     });
   });
