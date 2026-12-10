@@ -412,15 +412,16 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
     <p class="desc">Connectez votre base Airtable pour synchroniser automatiquement chaque frais saisi.</p>
     <div class="modal-field">
       <label class="label">API Key / Personal Access Token</label>
-      <input id="at-key" class="input" placeholder="patXXXXXXXX...">
+      <input id="at-key" class="input" type="password" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="patXXXXXXXX...">
+      <label style="display:flex;gap:6px;align-items:center;font-size:11px;color:var(--text-muted);margin-top:6px"><input type="checkbox" onchange="document.getElementById('at-key').type=this.checked?'text':'password'"> Afficher le token</label>
     </div>
     <div class="modal-field">
       <label class="label">Base ID</label>
-      <input id="at-base" class="input" placeholder="appXXXXXXXX...">
+      <input id="at-base" class="input" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="appmCNNaWXQithdvP">
     </div>
     <div class="modal-field">
       <label class="label">Nom de la table</label>
-      <input id="at-table" class="input" placeholder="Frais">
+      <input id="at-table" class="input" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="Table 1">
     </div>
     <div class="modal-field">
       <button class="btn-cancel" style="font-size:12px; padding:8px 14px" onclick="testAirtable()">🔌 Tester la connexion</button>
@@ -487,7 +488,23 @@ const DEFAULT_CLIENTS = ["INJA Paris", "INJS Paris", "INJS Metz", "Mairie de Roa
 
 let clients = JSON.parse(localStorage.getItem("_fc") || "null") || [...DEFAULT_CLIENTS];
 let frais = JSON.parse(localStorage.getItem("_ff") || "[]");
+const DEFAULT_BASE_ID = "appmCNNaWXQithdvP";   // base « SFD »
+const DEFAULT_TABLE = "Table 1";
 let airtableConfig = JSON.parse(localStorage.getItem("_fa") || '{"apiKey":"","baseId":"","tableName":""}');
+if (!airtableConfig.baseId) airtableConfig.baseId = DEFAULT_BASE_ID;
+if (!airtableConfig.tableName) airtableConfig.tableName = DEFAULT_TABLE;
+// Nettoie ce que le clavier du téléphone ajoute (espaces, majuscule initiale, caractères invisibles)
+function cleanToken(v) {
+  v = String(v || "").replace(/[\s\u200B-\u200D\uFEFF]/g, "");
+  if (/^(Pat|PAT)[A-Za-z0-9]/.test(v)) v = "pat" + v.slice(3);
+  return v;
+}
+function cleanBaseId(v) {
+  v = String(v || "").replace(/[\s\u200B-\u200D\uFEFF]/g, "");
+  const m = v.match(/app[A-Za-z0-9]{14}/i);   // accepte aussi une URL Airtable collée
+  if (m) v = "app" + m[0].slice(3);
+  return v;
+}
 let selectedType = "Repas";
 let syncLog = [];
 let airtableConnected = false;
@@ -603,9 +620,9 @@ async function pushToAirtable(record) {
 }
 
 async function testAirtable() {
-  const key = document.getElementById("at-key").value.trim();
-  const base = document.getElementById("at-base").value.trim();
-  const table = document.getElementById("at-table").value.trim();
+  const key = cleanToken(document.getElementById("at-key").value);
+  const base = cleanBaseId(document.getElementById("at-base").value) || DEFAULT_BASE_ID;
+  const table = document.getElementById("at-table").value.trim() || DEFAULT_TABLE;
   const result = document.getElementById("at-test-result");
 
   // ─── Validation des champs ───
@@ -713,13 +730,16 @@ function renderSyncLog() {
 }
 
 function saveAirtable() {
-  airtableConfig.apiKey = document.getElementById("at-key").value.trim();
-  airtableConfig.baseId = document.getElementById("at-base").value.trim();
-  airtableConfig.tableName = document.getElementById("at-table").value.trim();
+  airtableConfig.apiKey = cleanToken(document.getElementById("at-key").value);
+  airtableConfig.baseId = cleanBaseId(document.getElementById("at-base").value) || DEFAULT_BASE_ID;
+  airtableConfig.tableName = document.getElementById("at-table").value.trim() || DEFAULT_TABLE;
+  document.getElementById("at-base").value = airtableConfig.baseId;
+  document.getElementById("at-table").value = airtableConfig.tableName;
   save();
   updateAirtableBadge();
   closeModal("modal-airtable");
   showToast("Configuration Airtable enregistrée");
+  if (airtableReady()) setTimeout(() => loadFromAirtable(), 300);
 }
 
 // ─── CLIENTS ───
