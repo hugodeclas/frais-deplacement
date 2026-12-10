@@ -189,6 +189,10 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
 .alert-row span { flex: 1; }
 .alert-row button { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--text); font-size: 11px; font-weight: 600; }
 .alert-row button.ign { color: var(--text-muted); }
+/* Sélecteur du top 10 */
+.top-switch { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: -4px 0 16px; }
+.top-switch button { padding: 8px 4px; border-radius: 10px; border: 1px solid var(--border); background: var(--input-bg); color: var(--text-muted); font-size: 12px; font-weight: 700; }
+.top-switch button.active { background: var(--card); }
 /* Graphique mensuel */
 .month-chart { display: flex; gap: 4px; height: 190px; }
 .mc-col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; }
@@ -1640,6 +1644,7 @@ function renderStats() {
     const maxVal = Math.max(...list.map(([_,d]) => Math.abs(d[valueKey])), 1);
     return `<div class="chart-box">
       <div class="chart-title">${title}</div>
+      ${topSwitchHtml()}
       ${list.map(([c, d], i) => {
         const v = d[valueKey];
         const pct = maxVal > 0 ? (Math.abs(v) / maxVal) * 100 : 0;
@@ -1703,9 +1708,9 @@ function renderStats() {
         }).join("")}
       </div>
     </div>
-    ${renderTop10(topMarge, "marge", "🏆 Top 10 clients — Marge (recettes − dépenses)", "vert", "rouge")}
-    ${renderTop10(topRec, "rec", "💰 Top 10 clients — Recettes", "bleu", "bleu")}
-    ${renderTop10(topDep, "dep", "📊 Top 10 clients — Dépenses", "rouge", "rouge")}
+    ${topMode === "rec" ? renderTop10(topRec, "rec", "🏆 Top 10 clients", "bleu", "bleu")
+      : topMode === "dep" ? renderTop10(topDep, "dep", "🏆 Top 10 clients", "rouge", "rouge")
+      : renderTop10(topMarge, "marge", "🏆 Top 10 clients", "vert", "rouge")}
     ${renderMonthly(fc)}
     ${renderMissions(filtered)}
   `;
@@ -1725,6 +1730,15 @@ function gradientColor(name, t) { // t = 0 (plus fort) → 1 (plus faible)
 function barStyle(name, t) {
   const c = gradientColor(name, t);
   return `background:linear-gradient(90deg, ${c}, ${gradientColor(name, Math.min(1, t + 0.25))})`;
+}
+
+// ─── TOP 10 : un seul bloc, on choisit ce qu'on classe ───
+let topMode = localStorage.getItem("_ftop") || "marge";
+function setTopMode(m) { topMode = m; localStorage.setItem("_ftop", m); renderStats(); }
+function topSwitchHtml() {
+  const opts = [["marge", "Marge", "var(--success)"], ["rec", "Recettes", "#5B8DEF"], ["dep", "Dépenses", "var(--danger)"]];
+  return `<div class="top-switch">${opts.map(([k, l, c]) =>
+    `<button type="button" class="${k === topMode ? "active" : ""}" style="${k === topMode ? `color:${c};border-color:${c}` : ""}" onclick="setTopMode('${k}')">${l}</button>`).join("")}</div>`;
 }
 
 // ─── MARGE PAR MOIS (12 derniers mois, indépendant de la période choisie) ───
