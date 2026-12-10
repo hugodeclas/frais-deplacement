@@ -115,7 +115,12 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
 .btn-sm { padding: 10px 20px; font-size: 13px; }
 .client-card { display: flex; align-items: center; gap: 14px; padding: 16px 20px; background: var(--card); border-radius: 14px; border: 1px solid var(--border); margin-bottom: 8px; }
 .client-avatar { width: 42px; height: 42px; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: var(--accent); color: #fff; font-weight: 800; font-size: 17px; flex-shrink: 0; }
-.client-info { flex: 1; }
+.client-info { flex: 1; min-width: 0; }
+.client-toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; }
+.client-toolbar label { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+.client-toolbar select { flex: 1; }
+.client-search { margin-bottom: 14px; }
+.client-actions { display: flex; gap: 2px; }
 .client-name { font-weight: 700; font-size: 15px; }
 .client-stats { font-size: 12px; color: var(--text-muted); }
 
@@ -405,6 +410,19 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
   </div>
 </div>
 
+<!-- MODAL : Modifier un client -->
+<div id="modal-rename" class="modal-overlay" style="display:none" onclick="closeModal('modal-rename')">
+  <div class="modal modal-sm" onclick="event.stopPropagation()">
+    <h3>Modifier le client</h3>
+    <p class="desc" id="mr-info"></p>
+    <input id="mr-name" class="input" placeholder="Nouveau nom du client">
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeModal('modal-rename')">Annuler</button>
+      <button class="btn-confirm" id="mr-save" onclick="confirmRenameClient()">Enregistrer</button>
+    </div>
+  </div>
+</div>
+
 <!-- MODAL : Config Airtable -->
 <div id="modal-airtable" class="modal-overlay" style="display:none" onclick="closeModal('modal-airtable')">
   <div class="modal modal-md" onclick="event.stopPropagation()">
@@ -487,6 +505,9 @@ const isRecetteType = t => RECETTE_TYPES.includes(t);
 const DEFAULT_CLIENTS = ["INJA Paris", "INJS Paris", "INJS Metz", "Mairie de Roanne", "CD du Rhône"];
 
 let clients = JSON.parse(localStorage.getItem("_fc") || "null") || [...DEFAULT_CLIENTS];
+let clientCreated = JSON.parse(localStorage.getItem("_fcm") || "{}");   // nom → date d'ajout dans l'appli
+let clientSort = localStorage.getItem("_fcs") || "alpha";
+let clientSearch = "";
 let frais = JSON.parse(localStorage.getItem("_ff") || "[]");
 const DEFAULT_BASE_ID = "appmCNNaWXQithdvP";   // base « SFD »
 const DEFAULT_TABLE = "Table 1";
@@ -520,6 +541,7 @@ let legacyRecette = null;           // old rows holding both a meal expense and 
 
 function save() {
   localStorage.setItem("_fc", JSON.stringify(clients));
+  localStorage.setItem("_fcm", JSON.stringify(clientCreated));
   localStorage.setItem("_ff", JSON.stringify(frais));
   localStorage.setItem("_fa", JSON.stringify(airtableConfig));
 }
@@ -753,7 +775,7 @@ function populateClientSelect(selectId) {
   const sel = document.getElementById(selectId);
   const current = sel.value;
   sel.innerHTML = "";
-  clients.forEach(c => {
+  [...clients].sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base" })).forEach(c => {
     const opt = document.createElement("option");
     opt.value = c; opt.textContent = c;
     sel.appendChild(opt);
@@ -766,7 +788,10 @@ function addClientFromModal() {
   if (!name) return;
   if (!clients.includes(name)) {
     clients.push(name);
+    clients.sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base" }));
+    clientCreated[name] = new Date().toISOString().slice(0, 10);
     save();
+    if (document.getElementById("tab-clients").classList.contains("active")) renderClients();
   }
   populateClientSelect("f-client");
   document.getElementById("f-client").value = name;
@@ -1571,30 +1596,150 @@ function renderStats() {
 }
 
 // ─── CLIENTS ───
+function clientStats() {
+  const st = {};
+  clients.forEach(c => st[c] = { nb: 0, dep: 0, rec: 0, first: "", last: "" });
+  frais.forEach(f => {
+    const d = st[f.client]; if (!d) return;
+    d.nb++; d.dep += f.montant || 0; d.rec += f.recettes || 0;
+    if (f.date && (!d.first || f.date < d.first)) d.first = f.date;
+    if (f.date && (!d.last || f.date > d.last)) d.last = f.date;
+  });
+  Object.entries(st).forEach(([c, d]) => {
+    d.marge = d.rec - d.dep;
+    // Date de création : ajout dans l'appli, sinon premier frais saisi pour ce client
+    d.created = clientCreated[c] || d.first || "";
+  });
+  return st;
+}
+
+const CLIENT_SORTS = {
+  alpha:   { label: "Nom (A → Z)",          fn: (a, b) => a.c.localeCompare(b.c, "fr", { sensitivity: "base" }) },
+  alphaR:  { label: "Nom (Z → A)",          fn: (a, b) => b.c.localeCompare(a.c, "fr", { sensitivity: "base" }) },
+  recent:  { label: "Création (plus récents)", fn: (a, b) => (b.d.created || "").localeCompare(a.d.created || "") },
+  ancien:  { label: "Création (plus anciens)", fn: (a, b) => (a.d.created || "9999").localeCompare(b.d.created || "9999") },
+  actif:   { label: "Dernier déplacement",  fn: (a, b) => (b.d.last || "").localeCompare(a.d.last || "") },
+  nb:      { label: "Nombre de frais",      fn: (a, b) => b.d.nb - a.d.nb },
+  marge:   { label: "Marge",                fn: (a, b) => b.d.marge - a.d.marge },
+};
+
+function setClientSort(v) { clientSort = v; localStorage.setItem("_fcs", v); renderClients(); }
+function setClientSearch(v) {
+  clientSearch = v;
+  renderClients();
+  const inp = document.getElementById("client-search");
+  if (inp) { inp.focus(); inp.setSelectionRange(v.length, v.length); }
+}
+
 function renderClients() {
   const el = document.getElementById("clients-content");
+  const st = clientStats();
+  const q = clientSearch.trim().toLowerCase();
+  const list = clients.map(c => ({ c, d: st[c] }))
+    .filter(x => !q || x.c.toLowerCase().includes(q))
+    .sort((CLIENT_SORTS[clientSort] || CLIENT_SORTS.alpha).fn);
   el.innerHTML = `
     <div class="client-header">
       <span>${clients.length} client${clients.length > 1 ? "s" : ""}</span>
       <button class="btn-primary btn-sm" style="width:auto" onclick="openModal('modal-client')">+ Nouveau client</button>
     </div>
-    ${clients.map(c => {
-      const nb = frais.filter(f => f.client === c).length;
-      const total = frais.filter(f => f.client === c).reduce((s, f) => s + f.montant, 0);
-      return `<div class="client-card">
-        <div class="client-avatar">${c[0]}</div>
+    <div class="client-toolbar">
+      <label for="client-sort">Trier par</label>
+      <select id="client-sort" class="input" onchange="setClientSort(this.value)">
+        ${Object.entries(CLIENT_SORTS).map(([k, v]) => `<option value="${k}" ${k === clientSort ? "selected" : ""}>${v.label}</option>`).join("")}
+      </select>
+    </div>
+    <input id="client-search" class="input client-search" placeholder="🔍 Rechercher un client" value="${esc(clientSearch)}" oninput="setClientSearch(this.value)" autocomplete="off">
+    ${list.length ? "" : `<div class="photo-info" style="text-align:center;padding:20px">Aucun client trouvé</div>`}
+    ${list.map(({ c, d }, i) => `<div class="client-card">
+        <div class="client-avatar">${esc((c[0] || "?").toUpperCase())}</div>
         <div class="client-info">
-          <div class="client-name">${c}</div>
-          <div class="client-stats">${nb} frais · ${fmtEuro(total)}</div>
+          <div class="client-name">${esc(c)}</div>
+          <div class="client-stats">${d.nb} frais · dép. ${fmtEuro(d.dep)} · marge <b style="color:${d.marge >= 0 ? "var(--success)" : "var(--danger)"}">${fmtEuro(d.marge)}</b></div>
+          <div class="client-stats">${d.created ? "Depuis le " + fmtDate(d.created) : "Pas encore de frais"}${d.last && d.last !== d.created ? " · dernier frais le " + fmtDate(d.last) : ""}</div>
         </div>
-        <button class="btn-delete" onclick="deleteClient('${c.replace(/'/g, "\\'")}')" title="Supprimer">✕</button>
-      </div>`;
-    }).join("")}
+        <div class="client-actions">
+          <button class="btn-edit" onclick="openRenameClient(${clients.indexOf(c)})" title="Modifier">✏️</button>
+          <button class="btn-delete" onclick="deleteClient(${clients.indexOf(c)})" title="Supprimer">✕</button>
+        </div>
+      </div>`).join("")}
   `;
 }
 
-function deleteClient(name) {
+let renamingClient = null;
+function openRenameClient(idx) {
+  renamingClient = clients[idx];
+  if (renamingClient == null) return;
+  const nb = frais.filter(f => f.client === renamingClient).length;
+  document.getElementById("mr-name").value = renamingClient;
+  document.getElementById("mr-info").textContent = nb
+    ? `Le nouveau nom sera appliqué à ses ${nb} frais, ici et dans Airtable.`
+    : "Ce client n'a pas encore de frais.";
+  openModal("modal-rename");
+  setTimeout(() => document.getElementById("mr-name").select(), 50);
+}
+
+async function patchClientInAirtable(ids, name) {
+  let ok = 0, err = "";
+  const url = `https://api.airtable.com/v0/${airtableConfig.baseId}/${encodeURIComponent(airtableConfig.tableName)}`;
+  for (let i = 0; i < ids.length; i += 10) {
+    try {
+      const res = await fetch(url, {
+        method: "PATCH",
+        headers: { "Authorization": "Bearer " + airtableConfig.apiKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ records: ids.slice(i, i + 10).map(id => ({ id, fields: { Client: name } })) }),
+      });
+      if (!res.ok) { err = "HTTP " + res.status; try { const e = await res.json(); err = e?.error?.message || err; } catch(_) {} break; }
+      ok += Math.min(10, ids.length - i);
+      if (ids.length > 30) showToast(`⏳ Mise à jour Airtable… ${ok}/${ids.length}`);
+      await new Promise(r => setTimeout(r, 220)); // Airtable : 5 requêtes / seconde max
+    } catch (e) { err = e.message || "réseau"; break; }
+  }
+  return { ok, err };
+}
+
+async function confirmRenameClient() {
+  const oldName = renamingClient;
+  const newName = document.getElementById("mr-name").value.trim().replace(/\s+/g, " ");
+  if (!oldName || !newName) return;
+  if (newName === oldName) { closeModal("modal-rename"); return; }
+  const merging = clients.includes(newName);
+  if (merging && !confirm(`« ${newName} » existe déjà. Regrouper les frais de « ${oldName} » sous « ${newName} » ?`)) return;
+
+  const btn = document.getElementById("mr-save");
+  btn.disabled = true; btn.textContent = "⏳";
+  const touched = frais.filter(f => f.client === oldName);
+  touched.forEach(f => f.client = newName);
+  clients = clients.filter(c => c !== oldName);
+  if (!merging) clients.push(newName);
+  clients.sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base" }));
+  if (clientCreated[oldName] && !clientCreated[newName]) clientCreated[newName] = clientCreated[oldName];
+  delete clientCreated[oldName];
+  save();
+
+  let msg = `✅ « ${oldName} » → « ${newName} »`, isErr = false;
+  const ids = touched.map(f => f.airtableId || f.id).filter(isAirtableId);
+  if (ids.length && airtableReady()) {
+    const r = await patchClientInAirtable(ids, newName);
+    if (r.err) { msg = `Renommé ici, mais Airtable n'a mis à jour que ${r.ok}/${ids.length} lignes (${r.err})`; isErr = true; }
+    else msg += ` · ${r.ok} ligne${r.ok > 1 ? "s" : ""} Airtable`;
+  }
+  btn.disabled = false; btn.textContent = "Enregistrer";
+  closeModal("modal-rename");
+  populateClientSelect("f-client");
+  initHistoriqueFilters();
+  renderClients();
+  renderQuickStats();
+  showToast(msg, isErr);
+}
+
+function deleteClient(idx) {
+  const name = typeof idx === "number" ? clients[idx] : idx;
+  if (name == null) return;
+  const nb = frais.filter(f => f.client === name).length;
+  if (nb && !confirm(`« ${name} » a ${nb} frais. Le retirer de la liste ? (ses frais restent dans l'historique et dans Airtable)`)) return;
   clients = clients.filter(c => c !== name);
+  delete clientCreated[name];
   save();
   populateClientSelect("f-client");
   renderClients();
@@ -1688,7 +1833,7 @@ async function loadFromAirtable() {
     airtableClients.forEach(c => {
       if (!clients.includes(c)) clients.push(c);
     });
-    clients.sort();
+    clients.sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base" }));
     save();
 
     populateClientSelect("f-client");
@@ -1915,6 +2060,7 @@ document.getElementById("f-montant").addEventListener("input", updateMarge);
 document.getElementById("f-recettes").addEventListener("input", updateMarge);
 
 // Enter key on modals
+document.getElementById("mr-name").addEventListener("keydown", e => { if (e.key === "Enter") confirmRenameClient(); });
 document.getElementById("mc-name").addEventListener("keydown", e => { if (e.key === "Enter") addClientFromModal(); });
 document.getElementById("f-montant").addEventListener("keydown", e => { if (e.key === "Enter") submitFrais(); });
 document.getElementById("f-desc").addEventListener("keydown", e => { if (e.key === "Enter") submitFrais(); });
