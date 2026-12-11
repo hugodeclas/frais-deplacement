@@ -66,6 +66,25 @@ button:active { transform: scale(.97); }
   #tab-historique .filters .btn-export { flex: 1 1 100%; }
 }
 .verif-filters { display: flex; gap: 8px; margin-bottom: 12px; }
+.pt-stats { margin-bottom: 16px; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--border); background: var(--card); }
+.pt-stats h4 { margin: 0 0 4px; font-size: 14px; }
+.pt-year { border-top: 1px solid var(--border); padding: 8px 0; }
+.pt-year:first-of-type { border-top: none; }
+.pt-year > summary { list-style: none; cursor: pointer; }
+.pt-year > summary::-webkit-details-marker { display: none; }
+.pt-line { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.pt-line .pt-lbl { flex: 0 0 64px; font-weight: 600; }
+.pt-line .pt-bar { flex: 1; height: 8px; border-radius: 4px; background: var(--bg); overflow: hidden; }
+.pt-line .pt-bar i { display: block; height: 100%; border-radius: 4px; }
+.pt-line .pt-pct { flex: 0 0 42px; text-align: right; font-weight: 700; }
+.pt-sub { font-size: 11px; color: var(--text-muted); margin: 3px 0 0 72px; }
+.pt-months { margin: 8px 0 2px; padding-left: 6px; }
+.pt-months .pt-line { font-size: 12px; padding: 3px 0; }
+.pt-months .pt-lbl { font-weight: 500; text-transform: capitalize; }
+.pt-months .pt-n { flex: 0 0 48px; text-align: right; color: var(--text-muted); font-size: 11px; }
+.pt-go { border: none; background: none; color: var(--accent); font-size: 11px; font-weight: 600; padding: 0 0 0 4px; flex: 0 0 34px; text-align: right; }
+.h-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 10px; background: rgba(232,145,58,.12); color: var(--accent); font-size: 12px; font-weight: 600; margin-bottom: 10px; }
+.h-chip button { border: none; background: none; color: inherit; font-size: 14px; padding: 0; }
 .verif-help { font-size: 12px; color: var(--text-muted); margin: 0 0 10px; line-height: 1.4; }
 .verif-ok { padding: 14px 16px; border-radius: 14px; border: 1px solid var(--border); background: var(--card); font-size: 13px; color: var(--text-muted); margin-top: 16px; }
 .alert-row { flex-wrap: wrap; }
@@ -467,6 +486,7 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
     </select>
     <button class="btn-export" onclick="openExport()">📤 Exporter (mois ou année)</button>
   </div>
+  <div id="h-month-chip"></div>
   <div id="h-summary" class="h-totals"></div>
   <div id="history-list"></div>
 </section>
@@ -506,6 +526,7 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
 
 <!-- ═══ VÉRIFICATIONS ═══ -->
 <section id="tab-verifs" class="tab-content">
+  <div id="pointage-stats"></div>
   <div class="verif-filters">
     <select id="v-period" class="input" onchange="renderVerifs()">
       <option value="60">60 derniers jours</option>
@@ -1520,7 +1541,10 @@ function renderHistorique() {
   const ft = document.getElementById("h-filter-type").value;
   const fp = document.getElementById("h-filter-pointe").value;
   const fpay = document.getElementById("h-filter-pay").value;
+  const chip = document.getElementById("h-month-chip");
+  if (chip) chip.innerHTML = histMonth ? `<span class="h-chip">📅 ${histMonth.length === 4 ? histMonth : new Date(histMonth + "-01T00:00:00").toLocaleDateString("fr-FR", { month: "long", year: "numeric" })}<button onclick="clearHistMonth()" title="Retirer le filtre">✕</button></span>` : "";
   const filtered = frais.filter(f =>
+    (!histMonth || (f.date || "").startsWith(histMonth)) &&
     (fc === "Tous" || f.client === fc) && (ft === "Tous" || f.type === ft) &&
     (fp === "Tous" || ((f.montant || 0) > 0 && (fp === "oui" ? !!f.pointe : !f.pointe))) &&
     (fpay === "Tous" || ((f.montant || 0) > 0 && (fpay === "Autre" ? (!f.paiement || !f.paiement.length || f.paiement.includes("Autre")) : (f.paiement || []).includes(fpay))))
@@ -2357,7 +2381,55 @@ function verifRow(c, notes, done) {
               <button class="ign" onclick="setVerifNote('${c.key}', 'Pas mangé / pas de dépense')">Pas mangé</button>`}
   </div>`;
 }
+// ─── TAUX DE POINTAGE ───
+let histMonth = "";
+function clearHistMonth() { histMonth = ""; renderHistorique(); }
+function showUnpointed(period) {
+  histMonth = period;
+  ["h-filter-client", "h-filter-type", "h-filter-pay"].forEach(id => { const s = document.getElementById(id); if (s) s.value = "Tous"; });
+  document.getElementById("h-filter-pointe").value = "non";
+  switchTab("historique", document.querySelectorAll(".tab-btn")[1]);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+function pointageColor(p) { return p >= 0.9 ? "var(--success)" : p >= 0.6 ? "#F2C744" : "var(--danger)"; }
+function renderPointageStats() {
+  const el = document.getElementById("pointage-stats");
+  if (!el) return;
+  const dep = frais.filter(f => (f.montant || 0) > 0 && !isRecetteType(f.type) && f.date);
+  if (!dep.length) { el.innerHTML = ""; return; }
+  const agg = {};
+  const add = (k, f) => { const a = agg[k] || (agg[k] = { n: 0, np: 0, s: 0, sp: 0 }); a.n++; a.s += f.montant; if (f.pointe) { a.np++; a.sp += f.montant; } };
+  dep.forEach(f => { add(f.date.slice(0, 4), f); add(f.date.slice(0, 7), f); });
+  const tot = dep.reduce((a, f) => { a.n++; if (f.pointe) a.np++; return a; }, { n: 0, np: 0 });
+  const line = (lbl, a, cls, go) => {
+    const p = a.np / a.n;
+    return `<div class="pt-line">
+      <span class="pt-lbl">${lbl}</span>
+      <span class="pt-bar"><i style="width:${Math.round(p * 100)}%;background:${pointageColor(p)}"></i></span>
+      ${cls ? `<span class="pt-n">${a.np}/${a.n}</span>` : ""}
+      <span class="pt-pct" style="color:${pointageColor(p)}">${Math.round(p * 100)} %</span>
+      ${cls ? (a.np < a.n ? `<button class="pt-go" onclick="event.stopPropagation();showUnpointed('${go}')" title="Voir les dépenses non pointées">voir ›</button>` : `<span class="pt-go"></span>`) : ""}
+    </div>`;
+  };
+  const years = Object.keys(agg).filter(k => k.length === 4).sort().reverse();
+  const curY = String(new Date().getFullYear());
+  el.innerHTML = `<div class="pt-stats">
+    <h4>🏦 Taux de pointage</h4>
+    <p class="verif-help">Part des dépenses retrouvées sur tes relevés (CB, Amex, titres-resto). Global : <b>${tot.np}/${tot.n}</b> dépenses (${Math.round(tot.np / tot.n * 100)} %). Touche une année pour le détail par mois.</p>
+    ${years.map(y => {
+      const a = agg[y];
+      const months = Object.keys(agg).filter(k => k.length === 7 && k.startsWith(y)).sort().reverse();
+      return `<details class="pt-year"${y === curY ? " open" : ""}>
+        <summary>${line(y, a)}
+          <div class="pt-sub">${a.np}/${a.n} dépenses · ${fmtEuro(a.sp)} sur ${fmtEuro(a.s)} (${Math.round(a.sp / a.s * 100)} % du montant)${a.np < a.n ? ` · <button class="pt-go" style="padding:0" onclick="event.preventDefault();showUnpointed('${y}')">voir ${a.n - a.np > 1 ? `les ${a.n - a.np} non pointées` : `la non pointée`} ›</button>` : ""}</div>
+        </summary>
+        <div class="pt-months">${months.map(m => line(new Date(m + "-01T00:00:00").toLocaleDateString("fr-FR", { month: "short" }).replace(".", ""), agg[m], true, m)).join("")}</div>
+      </details>`;
+    }).join("")}
+  </div>`;
+}
 function renderVerifs() {
+  renderPointageStats();
   const el = document.getElementById("verifs-content");
   if (!el) return;
   const notes = verifNotes();
