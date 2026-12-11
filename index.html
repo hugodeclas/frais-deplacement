@@ -218,6 +218,16 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
 .day-choices { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .day-choices button { padding: 10px 4px; border-radius: 10px; border: 1px solid var(--border); background: var(--input-bg); color: var(--text-muted); font-size: 11px; font-weight: 600; }
 .day-choices button.active { border-color: var(--success); color: var(--success); background: rgba(46,204,113,.1); }
+.day-choices-3 { grid-template-columns: repeat(3, 1fr); }
+.day-choices button small { display: block; font-size: 10px; font-weight: 500; opacity: .75; margin-top: 2px; }
+.d-check { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 13px; color: var(--text-muted); }
+.d-days { margin-top: 6px; }
+.d-day { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--border); font-size: 13px; }
+.d-day:first-child { border-top: none; }
+.d-day .d-date { flex: 1; text-transform: capitalize; }
+.d-day button { min-width: 96px; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--text-muted); font-size: 12px; font-weight: 600; }
+.d-day button.on { border-color: var(--success); color: var(--success); background: rgba(46,204,113,.1); }
+.d-day .d-dup { font-size: 11px; color: #F2C744; }
 .day-preview { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: var(--input-bg); font-size: 13px; line-height: 1.6; }
 /* Alertes forfaits oubliés */
 .alert-box { margin-top: 20px; padding: 14px 16px; border-radius: 14px; border: 1px solid #F2C74466; background: rgba(242,199,68,.08); }
@@ -357,7 +367,7 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
 
 <!-- ═══ SAISIE ═══ -->
 <section id="tab-saisie" class="tab-content active">
-  <button type="button" class="btn-day" onclick="openDayModal()">⚡ Journée chez le client <small>forfait + km en un geste</small></button>
+  <button type="button" class="btn-day" onclick="openDayModal()">⚡ Forfaits d'un déplacement <small>plusieurs jours en un geste</small></button>
   <div id="edit-banner" class="edit-banner">
     <span id="edit-banner-text">✏️ Modification d'un frais</span>
     <button type="button" onclick="cancelEdit()">Annuler</button>
@@ -556,26 +566,30 @@ main { max-width: 960px; margin: 0 auto; padding: 28px 24px 60px; }
   </div>
 </div>
 
-<!-- MODAL : Journée type -->
+<!-- MODAL : Forfaits d'un déplacement -->
 <div id="modal-day" class="modal-overlay" style="display:none" onclick="closeModal('modal-day')">
   <div class="modal modal-md" onclick="event.stopPropagation()">
-    <h3>⚡ Journée chez le client</h3>
-    <p class="desc">Crée d'un coup le forfait repas et les frais kilométriques aller-retour.</p>
-    <div class="grid-2">
-      <div><label class="label">Date</label><input type="date" id="d-date" class="input"></div>
-      <div><label class="label">Client</label><select id="d-client" class="input" onchange="dayClientChanged()"></select></div>
+    <h3>⚡ Forfaits d'un déplacement</h3>
+    <p class="desc">Crée d'un coup les forfaits repas de tout le déplacement, selon ton heure d'arrivée et de retour.</p>
+    <label class="label">Client</label>
+    <select id="d-client" class="input" onchange="dayPreview()"></select>
+    <div class="grid-2" style="margin-top:12px">
+      <div><label class="label">Départ</label><input type="date" id="d-start" class="input" onchange="dayStartChanged()"></div>
+      <div><label class="label">Retour</label><input type="date" id="d-end" class="input" onchange="dayPreview()"></div>
     </div>
-    <label class="label" style="margin-top:16px">Forfait repas</label>
-    <div class="day-choices" id="d-forfait">
-      <button type="button" data-v="">Aucun</button>
-      <button type="button" data-v="Midi">🌞 Midi 21,40€</button>
-      <button type="button" data-v="Soir">🌙 Soir 21,40€</button>
-      <button type="button" data-v="Journée">📅 Journée 42,80€</button>
+    <label class="label" style="margin-top:14px">J'arrive sur place…</label>
+    <div class="day-choices day-choices-3" id="d-arrive">
+      <button type="button" data-v="0">🌅 Le matin<small>midi + soir</small></button>
+      <button type="button" data-v="1">🌞 L'après-midi<small>soir seul</small></button>
+      <button type="button" data-v="2">🌙 Le soir tard<small>aucun</small></button>
     </div>
-    <div class="grid-2" style="margin-top:16px">
-      <div><label class="label">Km aller-retour</label><input type="number" id="d-km" class="input input-mono" inputmode="numeric" min="0" placeholder="0" oninput="dayPreview()"></div>
-      <div><label class="label">Taux (€ / km)</label><input type="number" id="d-rate" class="input input-mono" inputmode="decimal" step="0.001" min="0" placeholder="0,000" oninput="dayPreview()"></div>
+    <label class="label" style="margin-top:14px">Je repars…</label>
+    <div class="day-choices day-choices-3" id="d-leave">
+      <button type="button" data-v="0">🌅 Le matin<small>aucun</small></button>
+      <button type="button" data-v="1">🌞 Après déjeuner<small>midi seul</small></button>
+      <button type="button" data-v="2">🌙 Après dîner<small>midi + soir</small></button>
     </div>
+    <label class="d-check"><input type="checkbox" id="d-noweekend" onchange="dayPreview()"> Pas de forfait le samedi et le dimanche</label>
     <div id="d-preview" class="day-preview"></div>
     <div class="modal-actions">
       <button class="btn-cancel" onclick="closeModal('modal-day')">Annuler</button>
@@ -2205,66 +2219,99 @@ async function addEntry(form) {
   entry.pending = "create"; save(); return "queued";
 }
 
-// ─── JOURNÉE TYPE ───
+// ─── FORFAITS D'UN DÉPLACEMENT ───
 const FORFAITS = { "Midi": 21.40, "Soir": 21.40, "Journée": 42.80 };
-let dayForfait = "Journée";
 function kmPerClient() { try { return JSON.parse(localStorage.getItem("_fkm") || "{}"); } catch (_) { return {}; } }
-function lastKmFor(client) {
-  const saved = kmPerClient()[client];
-  if (saved) return saved;
-  const last = frais.filter(f => f.client === client && f.km > 0).sort((a, b) => b.date.localeCompare(a.date))[0];
-  return last ? last.km : "";
-}
+let dayArrive = 0, dayLeave = 2, dayOverrides = {};
+const CYCLE = ["Journée", "Midi", "Soir", ""];
 function openDayModal() {
-  document.getElementById("d-date").value = document.getElementById("f-date").value || isoLocal(new Date());
+  const start = document.getElementById("f-date").value || isoLocal(new Date());
+  document.getElementById("d-start").value = start;
+  document.getElementById("d-end").value = start;
   const sel = document.getElementById("d-client");
   sel.innerHTML = [...clients].sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base" })).map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
   sel.value = document.getElementById("f-client").value || lastUsedClient();
-  document.getElementById("d-rate").value = localStorage.getItem("_kmrate") || "";
-  dayClientChanged();
-  setDayForfait("Journée");
+  document.getElementById("d-noweekend").checked = false;
+  dayOverrides = {};
+  setDayChoice("arrive", 0); setDayChoice("leave", 2);
   openModal("modal-day");
 }
-function dayClientChanged() { document.getElementById("d-km").value = lastKmFor(document.getElementById("d-client").value); dayPreview(); }
-function setDayForfait(v) {
-  dayForfait = v;
-  document.querySelectorAll("#d-forfait button").forEach(b => b.classList.toggle("active", b.dataset.v === v));
+function dayStartChanged() {
+  const s = document.getElementById("d-start").value, e = document.getElementById("d-end");
+  if (s && (!e.value || e.value < s)) e.value = s;
   dayPreview();
 }
-function dayAmounts() {
-  const km = parseFloat(document.getElementById("d-km").value) || 0;
-  const rate = parseFloat(document.getElementById("d-rate").value) || 0;
-  return { km, rate, kmAmount: Math.round(km * rate * 100) / 100, forfait: FORFAITS[dayForfait] || 0 };
+function setDayChoice(which, v) {
+  v = Number(v);
+  if (which === "arrive") dayArrive = v; else dayLeave = v;
+  document.querySelectorAll(`#d-${which} button`).forEach(b => b.classList.toggle("active", Number(b.dataset.v) === v));
+  dayOverrides = {};
+  dayPreview();
 }
+function addDaysIso(iso, n) { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return isoLocal(d); }
+function dayPlan() {
+  const start = document.getElementById("d-start").value, end = document.getElementById("d-end").value;
+  const client = document.getElementById("d-client").value;
+  const noWe = document.getElementById("d-noweekend").checked;
+  if (!start || !end || end < start) return { error: "Indique une date de départ et une date de retour (retour après le départ)." };
+  const days = [];
+  for (let d = start; d <= end; d = addDaysIso(d, 1)) {
+    if (days.length >= 31) return { error: "Déplacement limité à 31 jours." };
+    const first = d === start, last = d === end;
+    const midi = (!first || dayArrive === 0) && (!last || dayLeave >= 1);
+    const soir = (!first || dayArrive <= 1) && (!last || dayLeave >= 2);
+    let m = midi && soir ? "Journée" : midi ? "Midi" : soir ? "Soir" : "";
+    const dow = new Date(d + "T12:00:00").getDay();
+    if (noWe && (dow === 0 || dow === 6)) m = "";
+    if (d in dayOverrides) m = dayOverrides[d];
+    // Forfaits déjà saisis ce jour-là pour ce client : on ne crée que ce qui manque
+    const has = { M: false, S: false };
+    frais.filter(f => f.type === "Forfait repas" && f.date === d && f.client === client).forEach(f => {
+      const mm = f.moment || ((f.recettes || 0) >= 40 ? "Journée" : "");
+      if (mm === "Journée" || !mm) { has.M = true; has.S = true; } else if (mm === "Midi") has.M = true; else if (mm === "Soir") has.S = true;
+    });
+    const already = has.M && has.S ? "Journée" : has.M ? "Midi" : has.S ? "Soir" : "";
+    if (already) {
+      const wantM = m === "Journée" || m === "Midi", wantS = m === "Journée" || m === "Soir";
+      const needM = wantM && !has.M, needS = wantS && !has.S;
+      m = needM && needS ? "Journée" : needM ? "Midi" : needS ? "Soir" : "";
+    }
+    days.push({ date: d, moment: m, dup: already && !m, already });
+  }
+  return { days, client };
+}
+function cycleDay(date, cur) { dayOverrides[date] = CYCLE[(CYCLE.indexOf(cur) + 1) % CYCLE.length]; dayPreview(); }
 function dayPreview() {
-  const a = dayAmounts(); const lines = [];
-  if (a.forfait) lines.push(`🍽️ Forfait repas (${dayForfait}) : <b>${fmtEuro(a.forfait)}</b>`);
-  if (a.km > 0 && a.rate > 0) lines.push(`🚗 ${a.km} km × ${String(a.rate).replace(".", ",")} € : <b>${fmtEuro(a.kmAmount)}</b>`);
-  else if (a.km > 0) lines.push(`🚗 ${a.km} km — indique le taux pour calculer le montant`);
-  document.getElementById("d-preview").innerHTML = lines.length
-    ? lines.join("<br>") + `<br>Total recettes : <b style="color:var(--success)">${fmtEuro(a.forfait + (a.rate ? a.kmAmount : 0))}</b>`
-    : "Choisis un forfait et/ou des kilomètres.";
+  const el = document.getElementById("d-preview");
+  const p = dayPlan();
+  if (p.error) { el.innerHTML = p.error; return; }
+  const fmtD = d => new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" });
+  const label = m => m === "Journée" ? "📅 Journée" : m === "Midi" ? "🌞 Midi" : m === "Soir" ? "🌙 Soir" : "— Aucun";
+  const todo = p.days.filter(d => d.moment && !d.dup);
+  const total = todo.reduce((s, d) => s + FORFAITS[d.moment], 0);
+  el.innerHTML = `<div class="d-days">${p.days.map(d => `<div class="d-day">
+      <span class="d-date">${fmtD(d.date)}</span>
+      ${d.already ? `<span class="d-dup">déjà : ${d.already}</span>` : ""}
+      <button type="button" class="${d.moment && !d.dup ? "on" : ""}" ${d.dup ? "disabled" : ""} onclick="cycleDay('${d.date}','${d.moment}')">${d.dup ? "—" : label(d.moment)}</button>
+    </div>`).join("")}</div>
+    <div style="margin-top:8px">${todo.length} forfait${todo.length > 1 ? "s" : ""} · <b style="color:var(--success)">${fmtEuro(total)}</b><br><span style="font-size:11px;color:var(--text-muted)">Touche un jour pour le changer (Journée → Midi → Soir → Aucun).</span></div>`;
 }
 async function saveDay() {
-  const date = document.getElementById("d-date").value, client = document.getElementById("d-client").value;
-  const a = dayAmounts();
-  if (!date || !client) { showToast("Indique la date et le client", true); return; }
-  if (!a.forfait && !(a.km > 0 && a.rate > 0)) { showToast("Rien à enregistrer : choisis un forfait ou des km avec un taux", true); return; }
+  const p = dayPlan();
+  if (p.error) { showToast(p.error, true); return; }
+  if (!p.client) { showToast("Choisis le client", true); return; }
+  const todo = p.days.filter(d => d.moment && !d.dup);
+  if (!todo.length) { showToast("Aucun forfait à créer", true); return; }
   const btn = document.getElementById("d-save"); btn.disabled = true; btn.textContent = "⏳";
   const results = [];
-  if (a.forfait) results.push(await addEntry({ date, client, type: "Forfait repas", montant: 0, recettes: a.forfait, moment: dayForfait, km: 0, description: "" }));
-  if (a.km > 0 && a.rate > 0) {
-    results.push(await addEntry({ date, client, type: "Frais kilométriques", montant: 0, recettes: a.kmAmount, moment: "", km: a.km, description: "Aller-retour" }));
-    const kmMap = kmPerClient(); kmMap[client] = a.km; localStorage.setItem("_fkm", JSON.stringify(kmMap));
-    localStorage.setItem("_kmrate", String(a.rate));
-  }
-  rememberClient(client);
+  for (const d of todo) results.push(await addEntry({ date: d.date, client: p.client, type: "Forfait repas", montant: 0, recettes: FORFAITS[d.moment], moment: d.moment, km: 0, description: "" }));
+  rememberClient(p.client);
   btn.disabled = false; btn.textContent = "Enregistrer";
   closeModal("modal-day");
-  populateClientSelect("f-client"); document.getElementById("f-client").value = client;
-  renderQuickStats();
-  const queued = results.includes("queued");
-  showToast(queued ? `📴 ${results.length} ligne(s) gardée(s) sur le téléphone, envoi au retour du réseau` : `✅ Journée enregistrée : ${results.length} ligne${results.length > 1 ? "s" : ""}${results.includes("sent") ? " + Airtable" : ""}`);
+  populateClientSelect("f-client"); document.getElementById("f-client").value = p.client;
+  renderQuickStats(); renderMissingAlerts();
+  const total = todo.reduce((s, d) => s + FORFAITS[d.moment], 0);
+  showToast(results.includes("queued") ? `📴 ${results.length} forfait(s) gardé(s) sur le téléphone, envoi au retour du réseau` : `✅ ${results.length} forfait${results.length > 1 ? "s" : ""} créé${results.length > 1 ? "s" : ""} (${fmtEuro(total)})${results.includes("sent") ? " + Airtable" : ""}`);
 }
 
 // ─── DUPLIQUER UN FRAIS ───
@@ -2847,7 +2894,8 @@ setTimeout(updatePendingBadge, 0);
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   navigator.serviceWorker.register("sw.js").catch(() => {});
 }
-document.querySelectorAll("#d-forfait button").forEach(b => b.addEventListener("click", () => setDayForfait(b.dataset.v)));
+document.querySelectorAll("#d-arrive button").forEach(b => b.addEventListener("click", () => setDayChoice("arrive", b.dataset.v)));
+document.querySelectorAll("#d-leave button").forEach(b => b.addEventListener("click", () => setDayChoice("leave", b.dataset.v)));
 document.querySelectorAll("#meal-choices button").forEach(b => b.addEventListener("click", () => setMealMoment(b.dataset.v)));
 renderPayChoices();
 setMealMoment(mealMoment);
