@@ -501,6 +501,11 @@ body.modal-open { overflow: hidden; }
       <option value="non">⚪ Dépenses non pointées</option>
       <option value="oui">✅ Dépenses pointées</option>
     </select>
+    <select id="h-sort" class="input" onchange="setHistSort(this.value)">
+      <option value="date">↓ Date du frais (récent d'abord)</option>
+      <option value="date-asc">↑ Date du frais (ancien d'abord)</option>
+      <option value="saisie">🆕 Dernières saisies</option>
+    </select>
     <button class="btn-export" onclick="openExport()">📤 Exporter (mois ou année)</button>
   </div>
   <div id="h-month-chip"></div>
@@ -1362,7 +1367,7 @@ async function submitFrais() {
 async function createFrais(form) {
   rememberClient(form.client);
   if (form.paiement && form.paiement.length) localStorage.setItem("_fpay", JSON.stringify(form.paiement));
-  const entry = { id: genId(), ...form };
+  const entry = { id: genId(), createdAt: new Date().toISOString(), ...form };
   frais.unshift(entry);
   save();
 
@@ -1575,6 +1580,10 @@ function renderHistorique() {
     (fp === "Tous" || ((f.montant || 0) > 0 && (fp === "oui" ? !!f.pointe : !f.pointe))) &&
     (fpay === "Tous" || ((f.montant || 0) > 0 && (fpay === "Autre" ? (!f.paiement || !f.paiement.length || f.paiement.includes("Autre")) : (f.paiement || []).includes(fpay))))
   );
+  const sortMode = document.getElementById("h-sort").value;
+  if (sortMode === "saisie") filtered.sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || "") || (b.date || "").localeCompare(a.date || ""));
+  else if (sortMode === "date-asc") filtered.sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.createdAt || "").localeCompare(b.createdAt || ""));
+  else filtered.sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.createdAt || "").localeCompare(a.createdAt || ""));
   const totalDep = filtered.reduce((s, f) => s + (f.montant || 0), 0);
   const totalRec = filtered.reduce((s, f) => s + (f.recettes || 0), 0);
   const marge = totalRec - totalDep;
@@ -1603,6 +1612,7 @@ function renderHistorique() {
         <div class="hi-meta">
           <span>${fmtDate(f.date)}</span><span>·</span><span>${esc(f.client)}</span>
           <span>·</span><span style="color:${t.color};font-weight:600;font-size:11px">${esc(f.type)}</span>
+          ${sortMode === "saisie" && f.createdAt ? `<span>·</span><span title="Date de saisie">🆕 saisi le ${fmtSaisie(f.createdAt)}</span>` : ""}
           ${f.pending || f.pendingPhoto ? `<span>·</span><span style="color:#F2C744;font-weight:600">⏳ en attente d'envoi</span>` : ""}
           ${f.km > 0 ? `<span>·</span><span>${f.km} km</span>` : ""}
           ${f.montant > 0 && f.paiement && f.paiement.length ? `<span>·</span>${payBadge(f.paiement)}` : ""}
@@ -1623,6 +1633,14 @@ function renderHistorique() {
     </div>`;
   }).join("");
 }
+
+function fmtSaisie(iso) {
+  const d = new Date(iso); if (isNaN(d)) return "";
+  return d.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "2-digit" }) + " " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+}
+function setHistSort(v) { try { localStorage.setItem("_fhsort", v); } catch (_) {} renderHistorique(); }
+function initHistSort() { const v = localStorage.getItem("_fhsort"); const el = document.getElementById("h-sort"); if (el && v && [...el.options].some(o => o.value === v)) el.value = v; }
+initHistSort();
 
 async function togglePointe(id) {
   const f = frais.find(x => x.id === id);
@@ -2222,7 +2240,7 @@ function deleteClient(idx) {
 
 // ─── AJOUT SANS FORMULAIRE (journée type) ───
 async function addEntry(form) {
-  const entry = { id: genId(), ...form };
+  const entry = { id: genId(), createdAt: new Date().toISOString(), ...form };
   frais.unshift(entry);
   save();
   if (!airtableReady()) return "local";
@@ -2641,6 +2659,7 @@ async function loadFromAirtable() {
       return {
         id: r.id,
         airtableId: r.id,
+        createdAt: r.createdTime || "",
         date: date,
         client: client,
         type: legacyType,
