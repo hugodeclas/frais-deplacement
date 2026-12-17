@@ -220,6 +220,10 @@ body.modal-open { overflow: hidden; }
 .day-choices button.active { border-color: var(--success); color: var(--success); background: rgba(46,204,113,.1); }
 .day-choices-3 { grid-template-columns: repeat(3, 1fr); }
 .day-choices button small { display: block; font-size: 10px; font-weight: 500; opacity: .75; margin-top: 2px; }
+.nm-btn { width: 100%; margin-top: 10px; padding: 10px 12px; border-radius: 12px; border: 1px dashed var(--border); background: transparent; color: var(--text-muted); font-size: 13px; font-weight: 600; text-align: left; }
+.nm-btn small { display: block; font-size: 11px; font-weight: 400; opacity: .75; margin-top: 2px; }
+.nm-btn.on { border-style: solid; border-color: #e06060; color: #e06060; background: rgba(224,96,96,.1); }
+.nm-tag { display: inline-block; padding: 1px 8px; border-radius: 8px; background: rgba(224,96,96,.12); color: #e06060; font-size: 11px; font-weight: 700; }
 .d-check { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 13px; color: var(--text-muted); }
 .d-days { margin-top: 6px; }
 .d-day { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--border); font-size: 13px; }
@@ -433,13 +437,14 @@ body.modal-open { overflow: hidden; }
         <button type="button" data-v="Soir">🌙 Soir</button>
         <button type="button" data-v="Autre">🍪 En-cas</button>
       </div>
+      <button type="button" id="nm-btn" class="nm-btn" onclick="toggleNonMange()">🚫 Je n'ai pas mangé<small>aucune dépense pour ce repas (0 €)</small></button>
     </div>
-    <div style="margin-top:20px">
+    <div style="margin-top:20px" id="block-montant">
       <label class="label">Montant dépensé (€)</label>
       <input type="number" step="0.01" min="0" inputmode="decimal" id="f-montant" class="input input-mono" placeholder="0,00">
       <div id="legacy-info" class="photo-info" style="display:none;margin-top:6px"></div>
     </div>
-    <div style="margin-top:20px">
+    <div style="margin-top:20px" id="block-pay">
       <label class="label">Payé avec <span style="text-transform:none;font-weight:400;opacity:.7">(plusieurs choix possibles)</span></label>
       <div class="day-choices" id="pay-choices"></div>
     </div>
@@ -769,6 +774,17 @@ let legacyRecette = null;
 let mealMoment = guessMealMoment();
 function guessMealMoment() { const h = new Date().getHours(); return h < 10 ? "Petit-déjeuner" : h < 15 ? "Midi" : h < 18 ? "Autre" : "Soir"; }
 const momentLabel = m => m === "Autre" ? "En-cas" : m;
+let nonMange = false;
+const isNonMange = f => f.type === "Repas / Boissons" && !(f.montant > 0) && /^pas mang/i.test(f.libelle || "");
+function setNonMange(v) {
+  nonMange = !!v;
+  document.getElementById("nm-btn").classList.toggle("on", nonMange);
+  document.getElementById("block-montant").style.display = nonMange ? "none" : "";
+  document.getElementById("block-pay").style.display = nonMange ? "none" : "";
+  if (nonMange) document.getElementById("f-montant").value = "";
+  if (typeof updateMarge === "function") updateMarge();
+}
+function toggleNonMange() { setNonMange(!nonMange); }
 function setMealMoment(v) {
   mealMoment = v;
   document.querySelectorAll("#meal-choices button").forEach(b => b.classList.toggle("active", b.dataset.v === v));
@@ -1086,6 +1102,7 @@ function buildTypeGrid() {
   });
   const mb = document.getElementById("block-meal");
   if (mb) mb.style.display = selectedType === "Repas / Boissons" ? "block" : "none";
+  if (selectedType !== "Repas / Boissons" && nonMange) setNonMange(false);
 }
 
 // ─── FORFAIT ───
@@ -1363,17 +1380,18 @@ function readForm() {
       km: isKm ? (parseFloat(document.getElementById("f-km").value) || 0) : 0 };
   }
   // Dépense — an old combined row keeps its forfait untouched
-  return { ...base, type: selectedType,
-    montant: parseFloat(document.getElementById("f-montant").value) || 0,
+  const nm = nonMange && selectedType === "Repas / Boissons";
+  return { ...base, type: selectedType, ...(nm ? { libelle: "Pas mangé", paiement: [] } : {}),
+    montant: nm ? 0 : (parseFloat(document.getElementById("f-montant").value) || 0),
     recettes: legacyRecette ? legacyRecette.recettes : 0,
     moment: legacyRecette ? legacyRecette.moment : (selectedType === "Repas / Boissons" ? mealMoment : ""),
-    km: 0, paiement: [...payMethods] };
+    km: 0, ...(nm ? {} : { paiement: [...payMethods] }) };
 }
 
 async function submitFrais() {
   const form = readForm();
   if (!form.client || !form.date) { showToast("Veuillez remplir la date et le client", true); return; }
-  if (entryKind === "depense" && form.montant <= 0) { showToast("Indique le montant dépensé", true); return; }
+  if (entryKind === "depense" && form.montant <= 0 && !(nonMange && form.type === "Repas / Boissons")) { showToast("Indique le montant dépensé, ou coche « Je n'ai pas mangé »", true); return; }
   if (entryKind === "recette" && form.recettes <= 0) {
     showToast(selectedRecType === "Forfait repas" ? "Choisis Midi, Soir ou Journée" : "Indique les km et le taux, ou le montant", true);
     return;
@@ -1426,9 +1444,10 @@ async function updateFrais(form) {
   const oldType = entry.type;
   rememberClient(form.client);
   if (form.paiement && form.paiement.length) localStorage.setItem("_fpay", JSON.stringify(form.paiement));
+  const wasNonMange = isNonMange(entry);
   Object.assign(entry, form);
   // Keep a custom Libellé from Airtable only while the type is unchanged
-  if (entry.libelle && (form.type !== oldType || entry.libelle === oldType)) entry.libelle = "";
+  if (entry.libelle && !form.libelle && (form.type !== oldType || entry.libelle === oldType || wasNonMange)) entry.libelle = "";
   save();
 
   const photo = pendingPhoto;
@@ -1497,6 +1516,7 @@ function startEdit(id) {
     buildTypeGrid();
     document.getElementById("f-montant").value = entry.montant > 0 ? entry.montant : "";
     setMealMoment(entry.type === "Repas / Boissons" ? (entry.moment || "") : guessMealMoment());
+    setNonMange(isNonMange(entry));
     setPay(entry.paiement);
     if (entry.recettes > 0) {
       // Ancienne ligne qui mélange le repas et son forfait : on garde le forfait tel quel
@@ -1527,6 +1547,7 @@ function cancelEdit() {
 
 function resetForm() {
   setMealMoment(guessMealMoment());
+  setNonMange(false);
   document.getElementById("f-montant").value = "";
   document.getElementById("f-recettes").value = "";
   document.getElementById("f-km").value = "";
@@ -1632,7 +1653,7 @@ function renderHistorique() {
     return `<div class="history-item">
       <div class="hi-icon" style="background:${t.color}18">${t.icon}</div>
       <div class="hi-body">
-        <div class="hi-type">${esc(label)}${f.moment ? ` <span style="font-size:11px;color:var(--text-muted)">(${esc(momentLabel(f.moment))})</span>` : ""}</div>
+        <div class="hi-type">${isNonMange(f) ? `<span class="nm-tag">🚫 Pas mangé</span>` : esc(label)}${f.moment ? ` <span style="font-size:11px;color:var(--text-muted)">(${esc(momentLabel(f.moment))})</span>` : ""}</div>
         <div class="hi-meta">
           <span>${fmtDate(f.date)}</span><span>·</span><span>${esc(f.client)}</span>
           <span>·</span><span style="color:${t.color};font-weight:600;font-size:11px">${esc(f.type)}</span>
@@ -2416,6 +2437,7 @@ function buildChecks(fromIso) {
     const d = days[f.date] = days[f.date] || { date: f.date, forfaits: [], meals: [] };
     if (isForfait(f)) d.forfaits.push(f);
     else if (f.type === "Repas / Boissons" && (f.montant || 0) > 0) d.meals.push(f);
+    else if (isNonMange(f)) (d.skips = d.skips || []).push(f);
   });
   const out = [];
   Object.values(days).forEach(d => {
@@ -2431,7 +2453,7 @@ function buildChecks(fromIso) {
     if (!d.forfaits.length) return;
     const need = [];
     d.forfaits.forEach(f => forfaitSlots(f).forEach(sl => need.push({ slot: sl, client: f.client })));
-    const pool = d.meals.filter(m => m.moment !== "Petit-déjeuner" && m.moment !== "Autre").map(m => m.moment === "Midi" || m.moment === "Soir" ? m.moment : "");
+    const pool = d.meals.concat(d.skips || []).filter(m => m.moment !== "Petit-déjeuner" && m.moment !== "Autre").map(m => m.moment === "Midi" || m.moment === "Soir" ? m.moment : "");
     const missing = [];
     need.forEach(n => {
       let i = n.slot === "Repas" ? -1 : pool.indexOf(n.slot);
@@ -2479,7 +2501,7 @@ function verifRow(c, notes, done) {
     ${done ? `<button class="ign" onclick="setVerifNote('${c.key}', '')">Annuler</button>`
            : `<button onclick="addMealFor('${c.date}', ${ci}, '${c.slot === "Repas" ? "" : c.slot}')">+ Repas</button>
               <button class="ign" onclick="setVerifNote('${c.key}', 'Pris en charge par le client')">Client</button>
-              <button class="ign" onclick="setVerifNote('${c.key}', 'Pas mangé / pas de dépense')">Pas mangé</button>`}
+              <button class="ign" onclick="addNonMangeFor('${c.date}', ${ci}, '${c.slot === "Repas" ? "Midi" : c.slot}')">Pas mangé</button>`}
   </div>`;
 }
 // ─── TAUX DE POINTAGE ───
@@ -2559,6 +2581,12 @@ function addForfaitFor(date, idx) {
   if (client) document.getElementById("f-client").value = client;
   window.scrollTo({ top: 0, behavior: "smooth" });
   showToast("Choisis Midi, Soir ou Journée puis enregistre");
+}
+async function addNonMangeFor(date, idx, slot) {
+  const client = clients[idx];
+  const r = await addEntry({ date, client, type: "Repas / Boissons", libelle: "Pas mangé", montant: 0, recettes: 0, moment: slot, km: 0, description: "", paiement: [] });
+  renderVerifs(); renderMissingAlerts();
+  showToast(r === "queued" ? "📴 « Pas mangé » gardé sur le téléphone, envoi au retour du réseau" : `✅ ${fmtDate(date)} : « pas mangé » (${slot.toLowerCase()}) enregistré`);
 }
 function addMealFor(date, idx, slot) {
   const client = clients[idx];
